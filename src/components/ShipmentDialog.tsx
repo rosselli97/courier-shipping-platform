@@ -322,7 +322,7 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
               <div className="space-y-1.5">
                 <Label htmlFor="snd-name">Cognome e nome / Ragione sociale</Label>
                 <div className="relative">
-                  <Input id="snd-name" required minLength={2} maxLength={35} data-testid="shipment-sender-name-input" value={senderName} onChange={(e) => setSenderName(e.target.value)} onFocus={() => setSenderFocus(true)} onBlur={() => setTimeout(() => setSenderFocus(false), 120)} placeholder="Alessio Rosselli" />
+                  <Input id="snd-name" required minLength={2} maxLength={35} data-testid="shipment-sender-name-input" value={senderName} onChange={(e) => setSenderName(e.target.value)} onFocus={() => setSenderFocus(true)} onBlur={() => setTimeout(() => setSenderFocus(false), 120)} placeholder="Luca Bianchi" />
                   {senderMatches.length > 0 && (
                     <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-auto rounded-xl border bg-white shadow-lg">
                       {senderMatches.map((c) => (
