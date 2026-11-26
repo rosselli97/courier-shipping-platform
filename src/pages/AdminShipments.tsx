@@ -13,7 +13,7 @@ export default function AdminShipments() {
   const shipments = useQuery({
     queryKey: ["admin", "shipments"],
     queryFn: () => apiGet<ResellerShipment[]>("/admin/shipments"),
-    refetchInterval: (q) => (q.state.data?.some((s) => s.email_status === "pending") ? 3000 : false),
+    refetchInterval: (q) => (q.state.data?.some((s) => s.email_status === "pending") ? 3000 : 10_000),
   });
   const data = shipments.isError ? undefined : shipments.data;
   const total = (data ?? []).reduce((a, s) => a + s.price, 0);
@@ -29,7 +29,7 @@ export default function AdminShipments() {
         </Link>
       }
     >
-      <ShipmentsTable title="Spedizioni del super admin" data={data} isPending={shipments.isPending} labelBase="/admin" tid="admin" priceLabel="Prezzo" />
+      <ShipmentsTable title="Spedizioni del super admin" data={data} isPending={shipments.isPending} role="admin" labelBase="/admin" tid="admin" priceLabel="Prezzo" />
     </DashboardShell>
   );
 }

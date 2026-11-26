@@ -42,7 +42,7 @@ def _local_result(shipment: Shipment, base_url: str) -> ShipmentSearchResult:
         price=round(shipment.price, 2),
         local_id=shipment.id,
         local=True,
-        portal_url=portal_url,
+        portal_url=None,
     )
 
 
@@ -61,7 +61,7 @@ def _remote_result(shipment, base_url: str) -> ShipmentSearchResult:
         created_at=shipment.created_at,
         price=round(price, 2) if price is not None else None,
         local=False,
-        portal_url=f"{base_url}{shipment.detail_url}" if shipment.detail_url else None,
+        portal_url=None,
     )
 
 
@@ -151,6 +151,6 @@ def search_shipments(
             results.append(merged)
     except Exception:
         logger.exception("Ricerca TravelBox non riuscita")
-        notice = "Ricerca TravelBox non disponibile in questo momento. Sono mostrati solo i risultati MUVPACK."
+        notice = "Ricerca corrieri non disponibile in questo momento. Sono mostrati solo i risultati MUVPACK."
 
     return ShipmentSearchResponse(results=results, notice=notice)

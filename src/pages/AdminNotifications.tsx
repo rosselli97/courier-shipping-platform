@@ -38,6 +38,22 @@ export default function AdminNotifications() {
   const [audience, setAudience] = useState<NotificationAudience>("all");
   const [recipientId, setRecipientId] = useState("");
 
+  useEffect(() => {
+    const nextTitle = searchParams.get("title");
+    const nextBody = searchParams.get("body");
+    const nextAudience = searchParams.get("audience");
+    const nextRecipient = searchParams.get("recipient");
+    if (nextTitle !== null) setTitle(nextTitle);
+    if (nextBody !== null) setMessage(nextBody);
+    if (nextAudience === "all" || nextAudience === "resellers" || nextAudience === "selected") {
+      setAudience(nextAudience);
+    }
+    if (nextRecipient) {
+      setRecipientId(nextRecipient);
+      setAudience("selected");
+    }
+  }, [searchParams]);
+
   const clients = useQuery({
     queryKey: ["admin", "clients"],
     queryFn: () => apiGet<ClientRow[]>("/admin/clients"),

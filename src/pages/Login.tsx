@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Building2, ShieldCheck, Wallet, FileText, BarChart3 } from "lucide-react";
+import { Wallet, FileText, BarChart3 } from "lucide-react";
 import { BrandLogo, Chevrons } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,11 +11,6 @@ import { apiPost } from "@/lib/api";
 import { beginSession } from "@/lib/session";
 import { errorMessage } from "@/lib/format";
 import type { UserPublic } from "@/lib/types";
-
-const DEMO = {
-  reseller: { email: "reseller@muvpack.it", password: "Reseller123!" },
-  admin: { email: "admin@muvpack.it", password: "Admin123!" },
-};
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -86,18 +81,6 @@ export default function Login() {
               Registrati
             </Link>
           </p>
-
-          <div className="mt-8 rounded-2xl border border-dashed bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Account demo</p>
-            <div className="mt-3 grid gap-2">
-              <Button type="button" variant="outline" data-testid="login-demo-reseller-button" className="h-10 justify-start" onClick={() => { setEmail(DEMO.reseller.email); setPassword(DEMO.reseller.password); }}>
-                <Building2 className="size-4 text-brand" /> Accedi come Rivenditore B2B
-              </Button>
-              <Button type="button" variant="outline" data-testid="login-demo-admin-button" className="h-10 justify-start" onClick={() => { setEmail(DEMO.admin.email); setPassword(DEMO.admin.password); }}>
-                <ShieldCheck className="size-4 text-navy" /> Accedi come Super Admin
-              </Button>
-            </div>
-          </div>
         </div>
       </section>
     </div>

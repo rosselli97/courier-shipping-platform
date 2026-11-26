@@ -27,6 +27,7 @@ export default function AdminCharges() {
     queryFn: () => apiGet<ShipmentSearchResponse>(`/admin/shipment-search?q=${encodeURIComponent(lookup)}&local_only=true`),
     enabled: lookup.length >= 2,
     staleTime: 30_000,
+    refetchInterval: false,
     retry: false,
   });
   const localSuggestions = (suggestions.data?.results ?? []).filter((item) => item.local);
@@ -112,7 +113,7 @@ export default function AdminCharges() {
                 </div>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">Il sistema cerca la spedizione in MUVPACK e, se serve, su TravelBox.</p>
+            <p className="text-xs text-muted-foreground">Il sistema cerca la spedizione in MUVPACK e, se serve, sui corrieri.</p>
           </div>
 
           <div className="space-y-1.5">

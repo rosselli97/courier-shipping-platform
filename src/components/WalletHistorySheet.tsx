@@ -27,7 +27,7 @@ function describe(t: WalletTx): { title: string; icon: typeof Package } {
       return { title: "Spedizione", icon: Package };
     case "stripe_topup":
     case "topup":
-      return { title: "Ricarica con carta", icon: CreditCard };
+      return { title: "Ricarica", icon: CreditCard };
     default:
       return { title: t.note || (t.amount >= 0 ? "Accredito amministrazione" : "Addebito amministrazione"), icon: Gift };
   }

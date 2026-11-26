@@ -563,7 +563,7 @@ export default function AdminRateLists() {
     <DashboardShell
       role="admin"
       title="Listini e ricarichi"
-      subtitle="Importa i listini TravelBox, attiva solo quelli che usi e imposta il ricarico per ogni cliente."
+      subtitle="Importa i listini corrieri, attiva solo quelli che usi e imposta il ricarico per ogni cliente."
       actions={
         <Button
           type="button"
@@ -577,7 +577,7 @@ export default function AdminRateLists() {
           ) : (
             <RefreshCw className="mr-2 size-4" />
           )}
-          {importMutation.isPending ? "Importazione..." : "Importa da TravelBox"}
+          {importMutation.isPending ? "Importazione..." : "Importa dai corrieri"}
         </Button>
       }
     >
@@ -647,7 +647,7 @@ export default function AdminRateLists() {
           <div className="rounded-2xl border border-dashed bg-card p-8 text-center">
             <h2 className="font-heading text-lg font-semibold text-navy">Nessun listino importato</h2>
             <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">
-              Premi "Importa da TravelBox" per scaricare tutti i listini con le fasce di peso e
+              Premi "Importa dai corrieri" per scaricare tutti i listini con le fasce di peso e
               prezzo. L'operazione può richiedere 30-60 secondi.
             </p>
           </div>

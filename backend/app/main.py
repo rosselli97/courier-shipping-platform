@@ -35,6 +35,9 @@ def apply_migrations() -> None:
     if "label_token" not in columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE shipments ADD COLUMN label_token VARCHAR(255)"))
+    if "pickup_code" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE shipments ADD COLUMN pickup_code VARCHAR(64)"))
 
 
 def init_database(attempts: int = 30) -> None:
@@ -140,4 +143,7 @@ if STATIC_DIR.is_dir():
         candidate = (static_root / full_path).resolve()
         if candidate.is_file() and static_root in candidate.parents:
             return FileResponse(candidate)
-        return FileResponse(static_root / "index.html")
+        return FileResponse(
+            static_root / "index.html",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )

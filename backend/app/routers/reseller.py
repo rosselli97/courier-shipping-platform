@@ -3,20 +3,31 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..config import SUPPORT_EMAIL
 from ..database import get_db
 from ..deps import require_active_reseller, require_reseller
-from ..models import Shipment, User, WalletTx
+from ..models import Notification, Shipment, User, WalletTx
+from ..notify import send_notification_email
 from ..pdfs import labels_pdf, month_bounds, statement_pdf, statement_xlsx
-from ..schemas import MonthStat, ResellerShipment, ResellerSummary, ShipmentCreate, WalletTxOut
-from ..serializers import shipment_out, wallet_tx_out
+from ..schemas import (
+    MonthStat,
+    ResellerShipment,
+    ResellerSummary,
+    ShipmentCreate,
+    ShipmentDetailOut,
+    WalletRequestCreate,
+    WalletTxOut,
+)
+from ..serializers import shipment_detail_out, shipment_out, wallet_tx_out
 from ..shipments import (
     advance_tracking,
     create_shipment,
     is_travelbox_shipment,
+    refresh_pickup_code,
     remove_travelbox_cart_item,
     sync_travelbox_shipments,
     travelbox_label,
@@ -77,6 +88,46 @@ def summary(user: User = Depends(require_reseller), db: Session = Depends(get_db
         delivered=sum(1 for s in shipments if s.status == "consegnata"),
         monthly=months,
     )
+
+
+@router.post("/wallet-request")
+def request_wallet_topup(
+    body: WalletRequestCreate,
+    background: BackgroundTasks,
+    user: User = Depends(require_active_reseller),
+    db: Session = Depends(get_db),
+):
+    amount = round(body.amount, 2)
+    note = (body.note or "").strip()
+    title = f"Richiesta ricarica € {amount:.2f} - {user.company_name}"
+    message = (
+        f"{user.company_name} ({user.email}) richiede una ricarica di € {amount:.2f}."
+        + (f"\nNota: {note}" if note else "")
+    )
+    admins = list(db.scalars(select(User).where(User.role == "admin")))
+    if not admins:
+        raise HTTPException(status_code=503, detail="Amministrazione non disponibile")
+    for admin in admins:
+        db.add(
+            Notification(
+                user_id=admin.id,
+                title=title,
+                body=message,
+                created_by=user.id,
+            )
+        )
+    db.commit()
+    if SUPPORT_EMAIL:
+        background.add_task(
+            send_notification_email,
+            SUPPORT_EMAIL,
+            "Amministrazione MUVPACK",
+            "admin",
+            title,
+            message,
+            user.company_name,
+        )
+    return {"ok": True, "amount": amount}
 
 
 @router.get("/shipments", response_model=list[ResellerShipment])
@@ -153,21 +204,30 @@ def delete_shipment(
     shipment = _own_shipment(db, shipment_id, user)
     if not is_travelbox_shipment(shipment):
         raise HTTPException(
-            status_code=409, detail="Solo le spedizioni TravelBox possono essere eliminate"
+            status_code=409, detail="Solo le spedizioni del portale possono essere eliminate"
         )
     if shipment.status != "creata":
-        raise HTTPException(status_code=409, detail="Spedizione già confermata su TravelBox")
+        raise HTTPException(status_code=409, detail="Spedizione già confermata sul portale")
     try:
         removed = remove_travelbox_cart_item(shipment.tracking_code)
     except Exception:
         logger.exception("TravelBox: rimozione dal carrello non riuscita")
         raise HTTPException(
             status_code=502,
-            detail="Impossibile rimuovere la spedizione dal carrello TravelBox",
+            detail="Impossibile rimuovere la spedizione dal carrello",
         )
     db.delete(shipment)
     db.commit()
     return {"ok": True, "removed_from_travelbox": removed}
+
+
+@router.get("/shipments/{shipment_id}", response_model=ShipmentDetailOut)
+def shipment_detail(
+    shipment_id: str, user: User = Depends(require_reseller), db: Session = Depends(get_db)
+):
+    shipment = _own_shipment(db, shipment_id, user)
+    refresh_pickup_code(db, shipment)
+    return shipment_detail_out(shipment)
 
 
 @router.get("/shipments/{shipment_id}/label")

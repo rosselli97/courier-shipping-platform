@@ -33,6 +33,7 @@ export default function Couriers() {
   const quote = useQuery({
     queryKey: ["quote", req],
     queryFn: () => apiPost<QuoteResponse>("/quote", req),
+    refetchInterval: 10_000,
     retry: false,
   });
 
@@ -82,7 +83,7 @@ export default function Couriers() {
           )}
           {quote.data?.provider === "travelbox" && (
             <span data-testid="couriers-travelbox-source" className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand">
-              Prezzi reali TravelBox · IVA inclusa
+              Prezzi reali corrieri · IVA inclusa
             </span>
           )}
         </div>
@@ -115,7 +116,7 @@ export default function Couriers() {
         </div>
         <p className="mt-6 text-center text-xs text-muted-foreground">
           Peso volumetrico calcolato come L×P×A / 5000.{" "}
-          {quote.data?.provider === "travelbox" ? "Prezzi reali TravelBox IVA inclusa." : "Prezzi IVA esclusa."}
+          {quote.data?.provider === "travelbox" ? "Prezzi reali corrieri IVA inclusa." : "Prezzi IVA esclusa."}
         </p>
       </main>
         <ShipmentDialog quote={selected} request={req} role={me.data?.role ?? "reseller"} prefillContactId={params.get("c")} sender={quote.data?.sender} onClose={() => setSelected(null)} />

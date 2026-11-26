@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { CourierLogo } from "@/components/brand";
 import { apiPost } from "@/lib/api";
+import { useMe } from "@/lib/auth";
 import { useContacts } from "@/lib/contacts";
 import { cn } from "@/lib/utils";
 import { BookUser, CheckCircle2, Download } from "lucide-react";
@@ -46,6 +47,8 @@ interface Props {
 
 export default function ShipmentDialog({ quote, request, onClose, role = "reseller", onCreated, prefillContactId, sender, markup = null }: Props) {
   const isAdmin = role === "admin";
+  const me = useMe();
+  const insufficient = !isAdmin && !!me.data && (quote?.price ?? 0) > me.data.wallet_balance;
   const originLabel = [request.origin_cap, request.origin_city].filter(Boolean).join(" ");
   const destLabel = [request.dest_cap, request.dest_city].filter(Boolean).join(" ");
   const [name, setName] = useState("");
@@ -159,11 +162,11 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
       setTbResult(result);
       qc.invalidateQueries({ queryKey: ["tb"] });
       qc.invalidateQueries({ queryKey: [isAdmin ? "admin" : "reseller"] });
-      toast.success(`Spedizione ${result.reference ?? ""} aggiunta al carrello TravelBox`, {
-        description: "Nessun pagamento eseguito: completa il checkout sul portale.",
+      toast.success(`Spedizione ${result.reference ?? ""} registrata`, {
+        description: "Riceverai un'email con il riepilogo e l'etichetta.",
       });
     },
-    onError: (e) => toast.error(errorMessage(e, "Creazione TravelBox non riuscita")),
+    onError: (e) => toast.error(errorMessage(e, "Creazione spedizione non riuscita")),
   });
 
   return (
@@ -175,7 +178,7 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
           </DialogTitle>
           <DialogDescription>
             {quote?.source === "travelbox"
-              ? "Completa i dati della spedizione: verrà creata nel carrello TravelBox, senza pagamento."
+              ? "Completa i dati della spedizione: verrà creata nel carrello spedizioni, senza pagamento."
               : "Completa i dati per generare la lettera di vettura."}
           </DialogDescription>
         </DialogHeader>
@@ -184,8 +187,8 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
             <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
               <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
               <div>
-                <p className="font-semibold">Spedizione creata in carrello TravelBox</p>
-                <p>{tbResult.message}</p>
+                <p className="font-semibold">Spedizione registrata</p>
+                <p>Riceverai un&apos;email con il riepilogo e l&apos;etichetta.</p>
               </div>
             </div>
             {(tbResult.reference || tbResult.tracking_number) && (
@@ -196,9 +199,6 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
                 )}
               </div>
             )}
-            <p className="text-xs text-muted-foreground">
-              Nessun pagamento eseguito: la spedizione è nel carrello TravelBox. Completa il checkout sul portale.
-            </p>
             <DialogFooter className="gap-2">
               {tbCheckoutLabelHref(tbResult) && (
                 <a href={tbCheckoutLabelHref(tbResult)!} download className={cn(buttonVariants(), "h-11 gap-2 bg-navy text-white hover:bg-navy-light")}>
@@ -257,7 +257,7 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
             if (!quote) return;
             if (quote.source === "travelbox") {
               if (!quote.id) {
-                toast.error("Offerta TravelBox senza identificativo: ricalcola il preventivo");
+                toast.error("Offerta senza identificativo: ricalcola il preventivo");
                 return;
               }
               createTravelBox.mutate({
@@ -441,21 +441,26 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
                 )}
               </div>
               <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand">
-                Verrà creata sul portale TravelBox e messa nel carrello. Nessun pagamento automatico.
+                Verrà creata sul portale corrieri e messa nel carrello. Nessun pagamento automatico.
               </p>
             </>
+          )}
+          {insufficient && (
+            <p data-testid="shipment-insufficient-balance" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              Saldo insufficiente: richiedi una ricarica all&apos;amministrazione dalla dashboard.
+            </p>
           )}
           <DialogFooter>
             <Button
               type="submit"
               data-testid="shipment-create-submit-button"
-              disabled={create.isPending || createTravelBox.isPending}
+              disabled={create.isPending || createTravelBox.isPending || insufficient}
               className="h-11 w-full bg-brand font-semibold text-white hover:bg-brand-hover"
             >
               {create.isPending || createTravelBox.isPending
                 ? "Creazione…"
                 : quote?.source === "travelbox"
-                  ? `Crea spedizione TravelBox · ${quote ? eur(quote.price) : ""}`
+                  ? `Crea spedizione · ${quote ? eur(quote.price) : ""}`
                   : isAdmin
                     ? `Crea spedizione · costo ${quote ? eur(quote.price) : ""}`
                     : `Conferma e paga ${quote ? eur(quote.price) : ""}`}

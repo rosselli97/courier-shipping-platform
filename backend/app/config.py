@@ -4,6 +4,9 @@ SECRET_KEY = os.getenv("MUVPACK_SECRET_KEY", "dev-secret-change-me")
 SESSION_COOKIE = "muvpack_session"
 SESSION_MAX_AGE = 60 * 60 * 24 * 7
 
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://muvpack.it").rstrip("/")
+PUBLIC_DOMAIN = PUBLIC_BASE_URL.split("://", 1)[-1]
+
 DATABASE_URL = os.getenv("MUVPACK_DATABASE_URL", "sqlite:///./muvpack.db")
 
 STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
@@ -15,6 +18,11 @@ SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", "noreply@muvpack.it")
 
+# Copia di cortesia di tutte le email (vuoto per disattivare)
+MAIL_BCC = os.getenv("MAIL_BCC", "info@muvpack.it").strip()
+# Casella dell'ufficio/supporto che riceve i nuovi ticket e le risposte dei clienti
+SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "info@muvpack.it").strip()
+
 COOKIE_SECURE = os.getenv("MUVPACK_COOKIE_SECURE", "0") == "1"
 SESSION_SAMESITE = os.getenv("MUVPACK_SESSION_SAMESITE", "lax").lower()
 if SESSION_SAMESITE not in ("lax", "strict", "none"):
@@ -23,10 +31,18 @@ if SESSION_SAMESITE not in ("lax", "strict", "none"):
 CORS_ORIGINS = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
 CORS_ORIGIN_REGEX = os.getenv(
     "CORS_ORIGIN_REGEX",
-    r"https://([a-z0-9-]+\.)*onrender\.com|https://([a-z0-9-]+\.)*vercel\.app|http://localhost(:\d+)?|http://127\.0\.0\.1(:\d+)?",
+    r"https://([a-z0-9-]+\.)*muvpack\.it|"
+    r"https://([a-z0-9-]+\.)*run\.app|"
+    r"https://([a-z0-9-]+\.)*onrender\.com|"
+    r"https://([a-z0-9-]+\.)*vercel\.app|"
+    r"http://localhost(:\d+)?|http://127\.0\.0\.1(:\d+)?",
 )
 
 TOPUP_PACKAGES = (50, 100, 250, 500)
+
+# Se disattivato (default), i rivenditori non possono ricaricare da soli: devono
+# inviare una richiesta all'amministrazione.
+SELF_TOPUP_ENABLED = os.getenv("SELF_TOPUP_ENABLED", "0") == "1"
 
 TRAVELBOX_QUOTES_ENABLED = os.getenv("TRAVELBOX_QUOTES_ENABLED", "1") == "1"
 TRAVELBOX_QUOTES_PUBLIC = os.getenv("TRAVELBOX_QUOTES_PUBLIC", "0") == "1"

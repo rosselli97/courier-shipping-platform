@@ -1,73 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { motion } from "motion/react";
-import { CreditCard, History, Loader2, PackageCheck, Plus, Truck, Wallet } from "lucide-react";
+import { History, Loader2, PackageCheck, Plus, Send, Truck, Wallet } from "lucide-react";
 import WalletHistorySheet from "@/components/WalletHistorySheet";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import DashboardShell from "@/components/DashboardShell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiPost } from "@/lib/api";
 import { errorMessage, eur, monthLabel } from "@/lib/format";
-import type { CheckoutResponse, PaymentStatus, ResellerSummary, TopUpPackage } from "@/lib/types";
+import { NOTIFICATIONS_KEY } from "@/lib/notifications";
+import type { ResellerSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const PACKAGES: TopUpPackage[] = ["50", "100", "250", "500"];
-
-/** Polls the Stripe session after returning from Checkout; wallet is credited server-side once. */
-function usePaymentReturn() {
-  const [params, setParams] = useSearchParams();
-  const qc = useQueryClient();
-  const sessionId = params.get("session_id");
-  const notified = useRef<string | null>(null);
-  const started = useRef(Date.now());
-
-  useEffect(() => {
-    if (params.get("payment") === "cancel") {
-      toast.info("Pagamento annullato");
-      setParams({}, { replace: true });
-    }
-  }, [params, setParams]);
-
-  const status = useQuery({
-    queryKey: ["payment", sessionId],
-    queryFn: () => apiGet<PaymentStatus>(`/payments/status/${sessionId}`),
-    enabled: !!sessionId,
-    retry: false,
-    refetchInterval: (q) => {
-      const d = q.state.data;
-      if (d && (d.payment_status === "paid" || d.status === "expired")) return false;
-      return Date.now() - started.current > 60_000 ? false : 2000;
-    },
-  });
-
-  useEffect(() => {
-    const d = status.data;
-    if (!d || notified.current === d.session_id) return;
-    if (d.payment_status === "paid") {
-      notified.current = d.session_id;
-      toast.success(`Ricarica di ${eur(d.amount)} accreditata`, { description: `Nuovo saldo ${eur(d.wallet_balance)}` });
-      qc.invalidateQueries({ queryKey: ["reseller"] });
-      qc.invalidateQueries({ queryKey: ["me"] });
-      setParams({}, { replace: true });
-    } else if (d.status === "expired") {
-      notified.current = d.session_id;
-      toast.error("Sessione di pagamento scaduta");
-      setParams({}, { replace: true });
-    }
-  }, [status.data, qc, setParams]);
-
-  useEffect(() => {
-    if (status.isError) {
-      toast.error("Impossibile verificare il pagamento");
-      setParams({}, { replace: true });
-    }
-  }, [status.isError, setParams]);
-
-  return !!sessionId && !status.isError;
-}
 
 function StatCard({ label, value, icon: Icon, testId }: { label: string; value: string; icon: typeof Truck; testId: string }) {
   return (
@@ -82,24 +31,37 @@ function StatCard({ label, value, icon: Icon, testId }: { label: string; value: 
 }
 
 export default function ResellerDashboard() {
+  const qc = useQueryClient();
   const [topupOpen, setTopupOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [pkg, setPkg] = useState<TopUpPackage>("100");
-  const confirming = usePaymentReturn();
+  const [amount, setAmount] = useState("100");
+  const [note, setNote] = useState("");
 
-  const summary = useQuery({ queryKey: ["reseller", "summary"], queryFn: () => apiGet<ResellerSummary>("/reseller/summary") });
+  const summary = useQuery({
+    queryKey: ["reseller", "summary"],
+    queryFn: () => apiGet<ResellerSummary>("/reseller/summary"),
+    refetchInterval: 5_000,
+  });
 
-  const checkout = useMutation({
-    mutationFn: (p: TopUpPackage) =>
-      apiPost<CheckoutResponse>("/payments/checkout", { package_id: p, origin_url: window.location.origin }),
-    onSuccess: (r) => {
-      window.location.href = r.checkout_url;
+  const requestTopup = useMutation({
+    mutationFn: () =>
+      apiPost<{ ok: boolean; amount: number }>("/reseller/wallet-request", {
+        amount: Number(amount),
+        note: note.trim() || null,
+      }),
+    onSuccess: (result) => {
+      toast.success(`Richiesta di ricarica di ${eur(result.amount)} inviata all'amministrazione`);
+      void qc.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
+      void qc.invalidateQueries({ queryKey: ["reseller"] });
+      setTopupOpen(false);
+      setNote("");
     },
-    onError: (e) => toast.error(errorMessage(e, "Impossibile avviare il pagamento")),
+    onError: (e) => toast.error(errorMessage(e, "Invio richiesta non riuscito")),
   });
 
   const sum = summary.isError ? undefined : summary.data;
   const chartData = (sum?.monthly ?? []).map((m) => ({ ...m, label: monthLabel(m.month) }));
+  const validAmount = Number(amount) > 0 && Number(amount) <= 10000;
 
   return (
     <DashboardShell
@@ -127,20 +89,18 @@ export default function ResellerDashboard() {
           <p data-testid="reseller-wallet-balance-value" className="relative mt-3 font-heading text-4xl font-bold">
             {sum ? eur(sum.wallet_balance) : "—"}
           </p>
-          {confirming ? (
-            <p data-testid="reseller-payment-confirming" className="relative mt-4 inline-flex h-9 items-center gap-2 text-sm text-orange-200">
-              <Loader2 className="size-4 animate-spin" /> Verifica pagamento…
-            </p>
-          ) : (
-            <div className="relative mt-4 flex flex-wrap gap-2">
-              <Button data-testid="reseller-topup-button" onClick={() => setTopupOpen(true)} className="h-9 bg-brand text-white hover:bg-brand-hover">
-                <Plus className="size-4" /> Ricarica conto
-              </Button>
-              <Button data-testid="reseller-wallet-history-button" variant="outline" onClick={() => setHistoryOpen(true)} className="h-9 border-white/25 bg-white/5 text-white hover:bg-white/10 hover:text-white">
-                <History className="size-4" /> Movimenti
-              </Button>
-            </div>
-          )}
+          <div className="relative mt-4 flex flex-wrap gap-2">
+            <Button
+              data-testid="reseller-topup-button"
+              onClick={() => { setAmount("100"); setNote(""); setTopupOpen(true); }}
+              className="h-9 bg-brand text-white hover:bg-brand-hover"
+            >
+              <Plus className="size-4" /> Richiedi ricarica
+            </Button>
+            <Button data-testid="reseller-wallet-history-button" variant="outline" onClick={() => setHistoryOpen(true)} className="h-9 border-white/25 bg-white/5 text-white hover:bg-white/10 hover:text-white">
+              <History className="size-4" /> Movimenti
+            </Button>
+          </div>
         </motion.div>
         <StatCard testId="reseller-stat-month-shipments" label="Spedizioni questo mese" value={sum ? String(sum.shipments_this_month) : "—"} icon={Truck} />
         <StatCard testId="reseller-stat-month-spent" label="Speso questo mese" value={sum ? eur(sum.spent_this_month) : "—"} icon={Wallet} />
@@ -173,20 +133,47 @@ export default function ResellerDashboard() {
       <Dialog open={topupOpen} onOpenChange={setTopupOpen}>
         <DialogContent data-testid="reseller-topup-dialog" className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="font-heading text-navy">Ricarica portafoglio</DialogTitle>
-            <DialogDescription>Paga con carta in modo sicuro tramite Stripe. Il credito viene accreditato subito dopo il pagamento.</DialogDescription>
+            <DialogTitle className="font-heading text-navy">Richiedi ricarica</DialogTitle>
+            <DialogDescription>
+              La richiesta viene inviata all&apos;amministrazione. Il saldo sarà accreditato dopo l&apos;approvazione.
+            </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-2 gap-2">
-            {PACKAGES.map((a) => (
-              <Button key={a} variant="outline" data-testid={`reseller-topup-quick-${a}`} onClick={() => setPkg(a)} className={cn("h-14 font-heading text-lg", pkg === a && "border-brand bg-brand-soft text-navy")}>
-                {eur(Number(a))}
-              </Button>
-            ))}
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="topup-amount">Importo (€)</Label>
+              <Input
+                id="topup-amount"
+                data-testid="reseller-topup-amount-input"
+                type="number"
+                min="1"
+                max="10000"
+                step="1"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="h-11"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="topup-note">Nota <span className="font-normal text-muted-foreground">(facoltativa)</span></Label>
+              <Textarea
+                id="topup-note"
+                data-testid="reseller-topup-note-input"
+                rows={3}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Es. ricarica per le spedizioni di novembre"
+              />
+            </div>
           </div>
           <DialogFooter>
-            <Button data-testid="reseller-topup-confirm-button" disabled={checkout.isPending} onClick={() => checkout.mutate(pkg)} className="h-11 w-full bg-brand text-white hover:bg-brand-hover">
-              {checkout.isPending ? <Loader2 className="size-4 animate-spin" /> : <CreditCard className="size-4" />}
-              Paga {eur(Number(pkg))} con carta
+            <Button
+              data-testid="reseller-topup-confirm-button"
+              disabled={!validAmount || requestTopup.isPending}
+              onClick={() => requestTopup.mutate()}
+              className="h-11 w-full bg-brand text-white hover:bg-brand-hover"
+            >
+              {requestTopup.isPending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              Invia richiesta {validAmount ? `di ${eur(Number(amount))}` : ""}
             </Button>
           </DialogFooter>
         </DialogContent>

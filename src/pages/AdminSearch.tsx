@@ -31,6 +31,7 @@ export default function AdminSearch() {
     queryFn: () => apiGet<ShipmentSearchResponse>(`/admin/shipment-search?q=${encodeURIComponent(lookup)}`),
     enabled: lookup.length >= 2,
     staleTime: 30_000,
+    refetchInterval: false,
     retry: false,
   });
   const suggestionList = (suggestions.data?.results ?? []).slice(0, 8);
@@ -46,6 +47,7 @@ export default function AdminSearch() {
     queryKey: ["admin", "shipment-search", q],
     queryFn: () => apiGet<ShipmentSearchResponse>(`/admin/shipment-search?q=${encodeURIComponent(q)}`),
     enabled: q.length >= 2,
+    refetchInterval: false,
     retry: false,
   });
 
@@ -56,7 +58,7 @@ export default function AdminSearch() {
     <DashboardShell
       role="admin"
       title="Cerca spedizione"
-      subtitle="Cerca per codice MUVPACK, riferimento TravelBox, tracking o nome in tutti i portali collegati."
+      subtitle="Cerca per codice MUVPACK, riferimento spedizione, tracking o nome in tutti i portali collegati."
     >
       <form
         className="flex flex-col gap-2 sm:flex-row"
@@ -97,7 +99,7 @@ export default function AdminSearch() {
                     <span className="flex w-full items-center justify-between gap-2">
                       <span className="font-mono font-semibold text-navy">{item.reference || item.tracking_code || item.tracking_number}</span>
                       <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide", item.source === "muvpack" ? "bg-navy text-white" : "bg-brand-soft text-brand")}>
-                        {item.source === "muvpack" ? "MUVPACK" : "TravelBox"}
+                        {item.source === "muvpack" ? "MUVPACK" : "Corrieri"}
                       </span>
                     </span>
                     <span className="text-xs text-muted-foreground">
@@ -126,7 +128,7 @@ export default function AdminSearch() {
 
       {search.isPending && q.length >= 2 && (
         <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Ricerca in MUVPACK e TravelBox...
+          <Loader2 className="size-4 animate-spin" /> Ricerca in MUVPACK e corrieri...
         </div>
       )}
 
@@ -144,7 +146,7 @@ export default function AdminSearch() {
                 <p className="font-mono text-sm font-semibold text-navy">{r.reference || r.tracking_code || r.tracking_number}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                   <span className={cn("rounded-full px-2 py-0.5 font-bold uppercase tracking-wide", r.source === "muvpack" ? "bg-navy text-white" : "bg-brand-soft text-brand")}>
-                    {r.source === "muvpack" ? "MUVPACK" : "TravelBox"}
+                    {r.source === "muvpack" ? "MUVPACK" : "Corrieri"}
                   </span>
                   {r.status && <span className="rounded-full bg-muted px-2 py-0.5 font-semibold text-slate-700">{r.status}</span>}
                   {r.carrier && <span className="text-muted-foreground">{r.carrier}</span>}
@@ -164,11 +166,6 @@ export default function AdminSearch() {
                   <Link to={`/traccia/${r.tracking_code}`} className={cn(buttonVariants({ size: "sm" }), "bg-navy text-white hover:bg-navy-light")}>
                     Apri tracking
                   </Link>
-                )}
-                {r.portal_url && (
-                  <a href={r.portal_url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5")}>
-                    Portale TravelBox
-                  </a>
                 )}
               </div>
             </div>

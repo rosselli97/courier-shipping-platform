@@ -98,7 +98,7 @@ export default function AddressBook({ role }: { role: "admin" | "reseller" }) {
     <DashboardShell
       role={role}
       title="Rubrica"
-      subtitle="Contatti mittenti e destinatari sincronizzati da TravelBox. Puoi aggiungerli, modificarli o eliminarli."
+      subtitle="Contatti mittenti e destinatari sincronizzati dai corrieri. Puoi aggiungerli, modificarli o eliminarli."
       actions={
         <Button data-testid="contact-add-button" onClick={() => setEditing("new")} className="h-11 bg-brand px-5 font-semibold text-white hover:bg-brand-hover">
           <Plus className="size-4" /> Nuovo contatto

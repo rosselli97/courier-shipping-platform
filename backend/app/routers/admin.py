@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from .. import notifications as notifications_service
 from ..database import get_db
 from ..deps import require_admin
 from ..models import MarkupRule, PalletRate, Shipment, User, WalletTx, new_id
+from ..notify import send_wallet_email
 from ..pdfs import labels_pdf, month_bounds
 from ..pricing import (
     COURIERS,
@@ -44,14 +45,17 @@ from ..schemas import (
     PalletRatesResponse,
     ResellerShipment,
     ShipmentCreate,
+    ShipmentDetailOut,
     WalletAdjustBody,
 )
 from ..security import hash_password
-from ..serializers import client_row, shipment_out, wallet_tx_out
+from ..travelbox_quotes import clear_quote_cache
+from ..serializers import client_row, shipment_detail_out, shipment_out, wallet_tx_out
 from ..shipments import (
     advance_tracking,
     create_shipment,
     is_travelbox_shipment,
+    refresh_pickup_code,
     remove_travelbox_cart_item,
     sync_travelbox_shipments,
     travelbox_label,
@@ -156,11 +160,12 @@ def admin_notifications(
 @router.post("/notifications", response_model=NotificationSendResult, status_code=201)
 def send_admin_notification(
     body: NotificationSendBody,
+    background: BackgroundTasks,
     user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     try:
-        created = notifications_service.send_notifications(db, user, body)
+        created = notifications_service.send_notifications(db, user, body, background)
     except notifications_service.NotificationError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return NotificationSendResult(created=created)
@@ -243,6 +248,7 @@ def _find_shipment_for_charge(db: Session, code: str) -> tuple[Shipment | None, 
 @router.post("/charges", response_model=AdminChargeResponse)
 def apply_charge(
     body: AdminChargeBody,
+    background: BackgroundTasks,
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
@@ -256,7 +262,7 @@ def apply_charge(
         if remote_ref:
             raise HTTPException(
                 status_code=404,
-                detail="Spedizione presente su TravelBox ma non associata a un profilo MUVPACK",
+                detail="Spedizione presente sul portale ma non associata a un profilo MUVPACK",
             )
         raise HTTPException(status_code=404, detail="Spedizione non trovata")
 
@@ -280,6 +286,16 @@ def apply_charge(
     )
     db.commit()
     db.refresh(owner)
+    background.add_task(
+        send_wallet_email,
+        owner.email,
+        owner.contact_name or owner.company_name,
+        owner.role,
+        amount,
+        round(owner.wallet_balance, 2),
+        note,
+        "charge",
+    )
     return AdminChargeResponse(
         shipment_id=shipment.id,
         tracking_code=shipment.tracking_code,
@@ -347,7 +363,13 @@ def client_status(client_id: str, body: ClientStatusBody, _: User = Depends(requ
 
 
 @router.post("/clients/{client_id}/wallet", response_model=ClientRow)
-def adjust_wallet(client_id: str, body: WalletAdjustBody, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+def adjust_wallet(
+    client_id: str,
+    body: WalletAdjustBody,
+    background: BackgroundTasks,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     user = _get_client(db, client_id)
     amount = round(body.amount, 2)
     if amount == 0:
@@ -365,6 +387,16 @@ def adjust_wallet(client_id: str, body: WalletAdjustBody, _: User = Depends(requ
     )
     db.commit()
     db.refresh(user)
+    background.add_task(
+        send_wallet_email,
+        user.email,
+        user.contact_name or user.company_name,
+        user.role,
+        abs(amount),
+        round(user.wallet_balance, 2),
+        "Rettifica saldo amministrazione",
+        "topup" if amount > 0 else "charge",
+    )
     return _client_row(db, user)
 
 
@@ -430,6 +462,7 @@ def set_client_markup(client_id: str, body: ClientMarkupBody, _: User = Depends(
     for rule in body.overrides:
         db.add(MarkupRule(client_id=client_id, courier=rule.courier, type=rule.type, value=rule.value))
     db.commit()
+    clear_quote_cache()
     return get_client_markup(client_id, _, db)
 
 
@@ -458,6 +491,7 @@ def set_markup_rules(body: MarkupRulesBody, _: User = Depends(require_admin), db
     for rule in body.rules:
         db.add(MarkupRule(client_id=None, courier=rule.courier, type=rule.type, value=rule.value))
     db.commit()
+    clear_quote_cache()
     return get_markup_rules(_, db)
 
 
@@ -483,6 +517,7 @@ def set_pallet_rates(body: PalletRatesBody, _: User = Depends(require_admin), db
         else:
             row.price = rate.price
     db.commit()
+    clear_quote_cache()
     return get_pallet_rates(_, db)
 
 
@@ -524,6 +559,15 @@ def create_admin_shipment(body: ShipmentCreate, user: User = Depends(require_adm
     return shipment_out(shipment)
 
 
+@router.get("/shipments/{shipment_id}", response_model=ShipmentDetailOut)
+def admin_shipment_detail(
+    shipment_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)
+):
+    shipment = _admin_shipment(db, shipment_id)
+    refresh_pickup_code(db, shipment)
+    return shipment_detail_out(shipment)
+
+
 @router.delete("/shipments/{shipment_id}")
 def delete_admin_shipment(
     shipment_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)
@@ -531,17 +575,17 @@ def delete_admin_shipment(
     shipment = _admin_shipment(db, shipment_id)
     if not is_travelbox_shipment(shipment):
         raise HTTPException(
-            status_code=409, detail="Solo le spedizioni TravelBox possono essere eliminate"
+            status_code=409, detail="Solo le spedizioni del portale possono essere eliminate"
         )
     if shipment.status != "creata":
-        raise HTTPException(status_code=409, detail="Spedizione già confermata su TravelBox")
+        raise HTTPException(status_code=409, detail="Spedizione già confermata sul portale")
     try:
         removed = remove_travelbox_cart_item(shipment.tracking_code)
     except Exception:
         logger.exception("TravelBox: rimozione dal carrello non riuscita")
         raise HTTPException(
             status_code=502,
-            detail="Impossibile rimuovere la spedizione dal carrello TravelBox",
+            detail="Impossibile rimuovere la spedizione dal carrello",
         )
     db.delete(shipment)
     db.commit()

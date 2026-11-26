@@ -3,8 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { motion } from "motion/react";
-import { Download, Loader2, Mail, MailWarning, Search, Trash2, X } from "lucide-react";
+import { Download, Eye, Loader2, Mail, MailWarning, Search, Trash2, X } from "lucide-react";
 import { CourierLogo, StatusBadge } from "@/components/brand";
+import ShipmentDetailDialog from "@/components/ShipmentDetailDialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ interface Props {
   title: string;
   data: ResellerShipment[] | undefined;
   isPending: boolean;
+  role: "admin" | "reseller";
   /** "/reseller" or "/admin" — label endpoints of the owner */
   labelBase: string;
   /** data-testid prefix, e.g. "reseller" or "admin" */
@@ -29,11 +31,12 @@ interface Props {
   allowDelete?: boolean;
 }
 
-export default function ShipmentsTable({ title, data, isPending, labelBase, tid, priceLabel = "Prezzo", allowDelete = true }: Props) {
+export default function ShipmentsTable({ title, data, isPending, role, labelBase, tid, priceLabel = "Prezzo", allowDelete = true }: Props) {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [detailFor, setDetailFor] = useState<ResellerShipment | null>(null);
 
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
@@ -61,7 +64,7 @@ export default function ShipmentsTable({ title, data, isPending, labelBase, tid,
       return next;
     });
   const deleteShipment = async (r: ResellerShipment) => {
-    if (!window.confirm(`Eliminare ${r.tracking_code}? Verrà rimossa anche dal carrello TravelBox.`)) return;
+    if (!window.confirm(`Eliminare ${r.tracking_code}? Verrà rimossa anche dal carrello spedizioni.`)) return;
     try {
       await apiDelete<{ ok: boolean }>(`${labelBase}/shipments/${r.id}`);
       qc.invalidateQueries({ queryKey: [tid] });
@@ -154,7 +157,7 @@ export default function ShipmentsTable({ title, data, isPending, labelBase, tid,
                   {r.tracking_code}
                 </Link>
                 {r.source === "travelbox" && (
-                  <span data-testid={`${tid}-travelbox-badge`} className="ml-2 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold uppercase text-brand">TravelBox</span>
+                  <span data-testid={`${tid}-travelbox-badge`} className="ml-2 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold uppercase text-brand">Corrieri</span>
                 )}
               </TableCell>
               <TableCell>
@@ -177,8 +180,17 @@ export default function ShipmentsTable({ title, data, isPending, labelBase, tid,
               <TableCell className="text-right font-semibold text-navy">{eur(r.price)}</TableCell>
               <TableCell className="pr-5 text-right">
                 <div className="flex items-center justify-end gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-testid={`${tid}-details-button`}
+                    onClick={() => setDetailFor(r)}
+                    className="gap-1.5"
+                  >
+                    <Eye className="size-3.5" /> Dettagli
+                  </Button>
                   {r.source === "travelbox" && r.label_available === false ? (
-                    <span data-testid={`${tid}-travelbox-label-hint`} className="text-xs text-muted-foreground">Su TravelBox</span>
+                    <span data-testid={`${tid}-travelbox-label-hint`} className="text-xs text-muted-foreground">Dal portale corrieri</span>
                   ) : (
                     <a
                       href={`${API_BASE}${labelBase}/shipments/${r.id}/label`}
@@ -208,6 +220,7 @@ export default function ShipmentsTable({ title, data, isPending, labelBase, tid,
           ))}
         </TableBody>
       </Table>
+      <ShipmentDetailDialog shipment={detailFor} role={role} onClose={() => setDetailFor(null)} />
     </section>
   );
 }

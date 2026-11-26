@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from fastapi import BackgroundTasks
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -27,8 +28,33 @@ def _recipients(db: Session, body: NotificationSendBody) -> list[User]:
     return list(db.scalars(query.order_by(User.created_at.asc())))
 
 
-def send_notifications(db: Session, sender: User, body: NotificationSendBody) -> int:
+def _email_recipients(
+    payloads: list[tuple[str, str, str]],
+    title: str,
+    body: str,
+    sender_name: str | None,
+) -> None:
+    from .notify import send_notification_email
+
+    for email, name, role in payloads:
+        try:
+            send_notification_email(email, name, role, title, body, sender_name)
+        except Exception:
+            continue
+
+
+def send_notifications(
+    db: Session,
+    sender: User,
+    body: NotificationSendBody,
+    background: BackgroundTasks | None = None,
+) -> int:
     recipients = _recipients(db, body)
+    payloads = [
+        (recipient.email, recipient.contact_name or recipient.company_name, recipient.role)
+        for recipient in recipients
+        if recipient.email
+    ]
     for recipient in recipients:
         db.add(
             Notification(
@@ -39,6 +65,13 @@ def send_notifications(db: Session, sender: User, body: NotificationSendBody) ->
             )
         )
     db.commit()
+    if payloads:
+        if background is not None:
+            background.add_task(
+                _email_recipients, payloads, body.title, body.body, sender.company_name
+            )
+        else:
+            _email_recipients(payloads, body.title, body.body, sender.company_name)
     return len(recipients)
 
 

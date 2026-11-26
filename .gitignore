@@ -21,3 +21,8 @@ backend/.session.json
 .session.json
 __pycache__/
 *.pyc
+
+db-backup-*
+.neon
+backend/static/
+

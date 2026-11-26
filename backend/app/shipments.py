@@ -13,7 +13,8 @@ from travelbox.models import CreateShipmentResult, Shipment as TravelBoxShipment
 
 from .geo import city_for_cap
 from .models import Contact, Shipment, TrackingEvent, User, WalletTx
-from .notify import send_shipment_email
+from .notify import send_label_ready_email, send_shipment_email
+from .pdfs import labels_pdf
 from .pricing import COURIERS, _markup_amount, billable_weight, effective_rate_markup, quote_for_courier
 from .schemas import ShipmentCreate, TravelBoxCheckoutRequest
 
@@ -143,11 +144,36 @@ def create_shipment(db: Session, user: User, body: ShipmentCreate, as_admin: boo
     shipment.email_status = send_shipment_email(shipment)
     db.commit()
     db.refresh(shipment)
+    if not as_admin:
+        _send_label_email(db, shipment)
     return shipment
 
 
 def is_travelbox_shipment(shipment: Shipment) -> bool:
     return shipment.tracking_code.upper().startswith(TRAVELBOX_PREFIX)
+
+
+def refresh_pickup_code(db: Session, shipment: Shipment) -> str | None:
+    """Recupera dal portale il codice ritiro, se disponibile, e lo salva."""
+    if shipment.pickup_code or not is_travelbox_shipment(shipment):
+        return shipment.pickup_code
+
+    from travelbox.api import get_client
+
+    from .travelbox_quotes import client_lock
+
+    try:
+        with client_lock:
+            detail = get_client().shipment_detail(shipment.tracking_code)
+    except Exception:
+        logger.exception("Lettura codice ritiro non riuscita")
+        return shipment.pickup_code
+
+    if detail.pickup_code and detail.pickup_code != shipment.pickup_code:
+        shipment.pickup_code = detail.pickup_code
+        db.commit()
+        db.refresh(shipment)
+    return shipment.pickup_code
 
 
 _sync_lock = threading.Lock()
@@ -212,6 +238,7 @@ def sync_travelbox_shipments(db: Session, *, force: bool = False) -> dict:
     deleted = 0
     updated = 0
     labels = 0
+    label_ready: list[Shipment] = []
     for shipment in local:
         remote = remote_map.get(shipment.tracking_code.upper())
         if remote is None:
@@ -228,8 +255,11 @@ def sync_travelbox_shipments(db: Session, *, force: bool = False) -> dict:
         if remote.label_token and shipment.label_token != remote.label_token:
             shipment.label_token = remote.label_token
             labels += 1
+            label_ready.append(shipment)
 
     db.commit()
+    for shipment in label_ready:
+        _send_label_email(db, shipment)
     _last_sync = time.monotonic()
     return {"local": len(local), "deleted": deleted, "updated": updated, "labels": labels}
 
@@ -247,9 +277,9 @@ def travelbox_label(db: Session, shipment: Shipment) -> tuple[bytes, str, str]:
             with client_lock:
                 detail = get_client().shipment_detail(shipment.tracking_code)
         except NotFound as exc:
-            raise HTTPException(status_code=404, detail="Spedizione TravelBox non trovata") from exc
+            raise HTTPException(status_code=404, detail="Spedizione non trovata") from exc
         except UpstreamError as exc:
-            raise HTTPException(status_code=502, detail="Errore dal portale TravelBox") from exc
+            raise HTTPException(status_code=502, detail="Errore dal portale corrieri") from exc
         token = detail.label_token
         if token:
             shipment.label_token = token
@@ -258,14 +288,14 @@ def travelbox_label(db: Session, shipment: Shipment) -> tuple[bytes, str, str]:
     if not token:
         raise HTTPException(
             status_code=409,
-            detail="Etichetta non ancora disponibile: completa il pagamento su TravelBox",
+            detail="Etichetta non ancora disponibile: completa il pagamento sul portale",
         )
 
     try:
         with client_lock:
             label = get_client().download_label(token)
     except UpstreamError as exc:
-        raise HTTPException(status_code=502, detail="Impossibile scaricare l'etichetta da TravelBox") from exc
+        raise HTTPException(status_code=502, detail="Impossibile scaricare l'etichetta dal portale") from exc
 
     return (
         label.content,
@@ -365,8 +395,8 @@ def record_travelbox_history(
     is_pallet = "pallet" in service or any(
         "pallet" in (package.type or "").lower() for package in packages
     )
-    origin_city = (sender.city if sender else None) or (sender.name if sender else None) or "TravelBox"
-    dest_city = (recipient.city if recipient else None) or (recipient.name if recipient else None) or "TravelBox"
+    origin_city = (sender.city if sender else None) or (sender.name if sender else None) or "n/d"
+    dest_city = (recipient.city if recipient else None) or (recipient.name if recipient else None) or "n/d"
     created_at = _parse_travelbox_date(data.created_at or remote.created_at)
     status_raw = remote.status or data.status
     status = _travelbox_status(status_raw)
@@ -380,7 +410,7 @@ def record_travelbox_history(
         origin_city=origin_city,
         dest_cap=(recipient.postal_code if recipient else None) or "00000",
         dest_city=dest_city,
-        recipient_name=(recipient.name if recipient else None) or "Destinatario TravelBox",
+        recipient_name=(recipient.name if recipient else None) or "Destinatario",
         recipient_address=(recipient.street if recipient else None) or "",
         recipient_email=recipient.email if recipient else None,
         weight_kg=weight,
@@ -402,7 +432,7 @@ def record_travelbox_history(
         TrackingEvent(
             shipment_id=shipment.id,
             status=status,
-            description=f"Importata da TravelBox (stato: {status_raw or 'n/d'})",
+            description=f"Importata dal portale corrieri (stato: {status_raw or 'n/d'})",
             location=origin_city,
             timestamp=created_at,
         )
@@ -422,8 +452,9 @@ def record_travelbox_shipment(
 
     Il codice di tracking locale coincide con il riferimento TravelBox
     (`TBC-...`), cosi' la spedizione compare subito in "Spedizioni effettuate"
-    e nella pagina di tracking. Nessun movimento di portafoglio viene creato:
-    il pagamento avviene sul portale TravelBox.
+    e nella pagina di tracking. Per i rivenditori il prezzo di vendita
+    (prezzo portale + ricarico) viene addebitato sul portafoglio; per l'admin
+    non viene creato alcun movimento.
     """
     remote = result.shipment
     if remote is None or not remote.reference:
@@ -457,6 +488,7 @@ def record_travelbox_shipment(
 
     shipment = Shipment(
         tracking_code=reference,
+        label_token=remote.label_token,
         owner_id=user.id,
         is_admin_shipment=user.role == "admin",
         courier=courier_id,
@@ -485,14 +517,63 @@ def record_travelbox_shipment(
         TrackingEvent(
             shipment_id=shipment.id,
             status="creata",
-            description=f"Spedizione creata su TravelBox ({reference})",
+            description=f"Spedizione creata sul portale corrieri ({reference})",
             location=shipment.origin_city,
             timestamp=datetime.now(timezone.utc),
         )
     )
+
+    if user.role != "admin":
+        user.wallet_balance = round(user.wallet_balance - selling_price, 2)
+        db.add(
+            WalletTx(
+                user_id=user.id,
+                type="shipment",
+                amount=-selling_price,
+                ref=reference,
+                note=f"Spedizione {courier_id.upper()}",
+                balance_after=user.wallet_balance,
+            )
+        )
+
     db.commit()
     db.refresh(shipment)
+    if shipment.label_token:
+        _send_label_email(db, shipment)
     return shipment
+
+
+def _send_label_email(db: Session, shipment: Shipment) -> None:
+    owner = shipment.owner
+    if owner is None or owner.role == "admin" or not owner.email:
+        return
+    courier = COURIERS.get(shipment.courier, {}).get("name", shipment.courier.upper())
+    attachment: bytes | None = None
+    attachment_name: str | None = None
+    try:
+        if is_travelbox_shipment(shipment):
+            content, _media_type, filename = travelbox_label(db, shipment)
+            attachment = content
+            attachment_name = filename
+        else:
+            attachment = labels_pdf([shipment])
+            attachment_name = f"etichetta-{shipment.tracking_code}.pdf"
+    except Exception:
+        logger.exception("Allegato etichetta non disponibile")
+    try:
+        send_label_ready_email(
+            owner.email,
+            owner.contact_name or owner.company_name,
+            shipment.tracking_code,
+            courier,
+            shipment.origin_city,
+            shipment.dest_city,
+            shipment.recipient_name,
+            attachment=attachment,
+            attachment_name=attachment_name,
+        )
+    except Exception:
+        logger.exception("Invio email etichetta non riuscito")
 
 
 def advance_tracking(db: Session, shipment: Shipment) -> Shipment:

@@ -137,6 +137,7 @@ export default function AdminClientDetail() {
             title="Spedizioni effettuate"
             data={shipments.isError ? undefined : shipments.data}
             isPending={shipments.isPending}
+            role="admin"
             labelBase="/admin"
             tid="admin-client"
             priceLabel="Prezzo"

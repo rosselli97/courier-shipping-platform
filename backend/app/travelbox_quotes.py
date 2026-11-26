@@ -240,6 +240,12 @@ def _cache_set(key: tuple, value: dict) -> None:
         _cache[key] = (time.monotonic() + TRAVELBOX_QUOTE_CACHE_TTL, value)
 
 
+def clear_quote_cache() -> None:
+    """Svuota i preventivi in cache (da chiamare dopo modifiche a listini/ricarichi)."""
+    with _cache_lock:
+        _cache.clear()
+
+
 def _build_draft(
     req: QuoteRequest,
     sender: dict[str, str],
@@ -336,7 +342,7 @@ def _build_quotes(result, sender: dict[str, str], req: QuoteRequest, user: User 
                 id=offer.id,
                 courier=courier,  # type: ignore[arg-type]
                 courier_name=FRIENDLY.get(courier, offer.carrier or "Corriere"),
-                service_name=offer.carrier or offer.service or "TravelBox",
+                service_name=offer.carrier or offer.service or "Corriere",
                 delivery_time=offer.delivery_days or "Tempi indicati dal portale",
                 features=[],
                 base_cost=round(net, 2),
@@ -357,7 +363,7 @@ def _build_quotes(result, sender: dict[str, str], req: QuoteRequest, user: User 
         dest_city=req.dest_city or city_for_cap(req.dest_cap),
         quotes=quotes,
         provider="travelbox",
-        notice=result.message or (None if quotes else "Nessuna offerta TravelBox per questa tratta"),
+        notice=result.message or (None if quotes else "Nessuna offerta disponibile per questa tratta"),
         sender=QuoteParty(
             name=sender.get("name") or None,
             street=sender.get("street") or None,
@@ -384,6 +390,7 @@ def quote_with_travelbox(
         return None
 
     key = (
+        user.id if user is not None else None,
         req.origin_cap,
         req.dest_cap,
         req.origin_city,

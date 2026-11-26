@@ -103,11 +103,14 @@ def effective_rate_markup(
     list_id: str | None,
     courier: str,
 ) -> tuple[str, float]:
-    """Ricarico effettivo di un listino per un cliente.
+    """Ricarico effettivo per un preventivo TravelBox.
 
-    Ordine: override del cliente sul listino -> ricarico standard del listino
-    -> nessun ricarico.
+    Ordine: override del cliente sul listino (se diverso da 0) -> ricarico
+    standard del listino (se diverso da 0) -> override del cliente sul corriere
+    -> ricarico standard del corriere -> nessun ricarico.
     """
+    if user is not None and user.role == "admin":
+        return ("percent", 0.0)
     if list_id:
         if user is not None:
             row = db.scalar(
@@ -116,7 +119,7 @@ def effective_rate_markup(
                     RateListMarkup.list_id == list_id,
                 )
             )
-            if row is not None:
+            if row is not None and row.value != 0:
                 return (row.type, row.value)
         row = db.scalar(
             select(RateListMarkup).where(
@@ -124,8 +127,25 @@ def effective_rate_markup(
                 RateListMarkup.list_id == list_id,
             )
         )
+        if row is not None and row.value != 0:
+            return (row.type, row.value)
+    if user is not None:
+        row = db.scalar(
+            select(MarkupRule).where(
+                MarkupRule.client_id == user.id,
+                MarkupRule.courier == courier,
+            )
+        )
         if row is not None:
             return (row.type, row.value)
+    row = db.scalar(
+        select(MarkupRule).where(
+            MarkupRule.client_id.is_(None),
+            MarkupRule.courier == courier,
+        )
+    )
+    if row is not None:
+        return (row.type, row.value)
     return ("percent", 0.0)
 
 

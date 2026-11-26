@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiGet, apiPatch, apiPost } from "@/lib/api";
 import { dateTimeIt, errorMessage } from "@/lib/format";
-import type { TicketCategory, TicketCreate, TicketDetail, TicketStatus, TicketSummary } from "@/lib/types";
+import type { ClientRow, TicketCategory, TicketCreate, TicketDetail, TicketStatus, TicketSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const CATEGORY: Record<TicketCategory, string> = {
@@ -44,15 +44,47 @@ function StatusPill({ status }: { status: TicketStatus }) {
   );
 }
 
-function NewTicketDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void }) {
+function NewTicketDialog({
+  open,
+  onOpenChange,
+  onCreated,
+  role,
+  initialSubject = "",
+  initialTracking = "",
+  initialMessage = "",
+  clients = [],
+  initialClientId = "",
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onCreated: (id: string) => void;
+  role: "admin" | "reseller";
+  initialSubject?: string;
+  initialTracking?: string;
+  initialMessage?: string;
+  clients?: ClientRow[];
+  initialClientId?: string;
+}) {
   const qc = useQueryClient();
   const [f, setF] = useState<{ subject: string; category: TicketCategory; tracking: string; message: string }>({
-    subject: "", category: "ritardo", tracking: "", message: "",
+    subject: initialSubject, category: "ritardo", tracking: initialTracking, message: initialMessage,
   });
+  const [clientId, setClientId] = useState(initialClientId);
+  useEffect(() => {
+    if (!open) return;
+    setF({ subject: initialSubject, category: "ritardo", tracking: initialTracking, message: initialMessage });
+    setClientId(initialClientId);
+  }, [open, initialSubject, initialTracking, initialMessage, initialClientId]);
   const valid = f.subject.trim().length >= 4 && f.message.trim().length >= 10;
   const create = useMutation({
     mutationFn: () => {
-      const body: TicketCreate = { subject: f.subject.trim(), category: f.category, tracking_code: f.tracking.trim() || null, message: f.message.trim() };
+      const body: TicketCreate = {
+        subject: f.subject.trim(),
+        category: f.category,
+        tracking_code: f.tracking.trim() || null,
+        message: f.message.trim(),
+        client_id: role === "admin" ? clientId || null : null,
+      };
       return apiPost<TicketDetail>("/tickets", body);
     },
     onSuccess: (t) => {
@@ -68,10 +100,35 @@ function NewTicketDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="ticket-new-dialog" className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="font-heading text-navy">Nuovo ticket di assistenza</DialogTitle>
-          <DialogDescription>Descrivi il problema: il nostro team ti risponderà qui e via email.</DialogDescription>
+          <DialogTitle className="font-heading text-navy">
+            {role === "admin" ? "Nuovo ticket per un cliente" : "Nuovo ticket di assistenza"}
+          </DialogTitle>
+          <DialogDescription>
+            {role === "admin"
+              ? "Apri un ticket per conto del cliente selezionato: la conversazione sarà visibile a entrambi."
+              : "Descrivi il problema: il nostro team ti risponderà qui e via email."}
+          </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (valid) create.mutate(); }}>
+          {role === "admin" && (
+            <div className="space-y-1.5">
+              <Label>Cliente <span className="font-normal text-muted-foreground">(vuoto = amministrazione)</span></Label>
+              <Select value={clientId} onValueChange={(value: string) => setClientId(value)}>
+                <SelectTrigger data-testid="ticket-client-select" className="h-10 w-full">
+                  <SelectValue>
+                    {(value) => clients.find((client) => client.id === value)?.company_name ?? "Amministrazione MUVPACK"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {clients.map((client) => (
+                    <SelectItem key={client.id} value={client.id}>
+                      {client.company_name} · {client.email}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Categoria *</Label>
@@ -220,7 +277,33 @@ export default function Support({ role }: { role: "admin" | "reseller" }) {
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<"all" | TicketStatus>("all");
   const [newOpen, setNewOpen] = useState(false);
-  const tickets = useQuery({ queryKey: ["tickets", "list"], queryFn: () => apiGet<TicketSummary[]>("/tickets"), refetchInterval: 30_000 });
+  const [prefill, setPrefill] = useState({ subject: "", tracking: "", message: "", client: "" });
+  const tickets = useQuery({ queryKey: ["tickets", "list"], queryFn: () => apiGet<TicketSummary[]>("/tickets"), refetchInterval: 10_000 });
+  const clients = useQuery({
+    queryKey: ["admin", "clients"],
+    queryFn: () => apiGet<ClientRow[]>("/admin/clients"),
+    enabled: role === "admin",
+  });
+  const wantsNew = params.get("new") === "1";
+
+  useEffect(() => {
+    if (!wantsNew) return;
+    setPrefill({
+      subject: params.get("subject") ?? "",
+      tracking: params.get("tracking") ?? "",
+      message: params.get("message") ?? "",
+      client: params.get("client") ?? "",
+    });
+    setNewOpen(true);
+    const next = new URLSearchParams(params);
+    ["new", "subject", "tracking", "message", "client"].forEach((key) => next.delete(key));
+    setParams(next, { replace: true });
+  }, [wantsNew]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openNewTicket = () => {
+    setPrefill({ subject: "", tracking: "", message: "", client: "" });
+    setNewOpen(true);
+  };
   const list = tickets.isError ? [] : tickets.data ?? [];
   const rows = useMemo(() => list.filter((t) => filter === "all" || t.status === filter), [list, filter]);
   const selectedId = params.get("t") ?? rows[0]?.id ?? null;
@@ -232,11 +315,11 @@ export default function Support({ role }: { role: "admin" | "reseller" }) {
       role={role}
       title="Assistenza"
       subtitle={role === "admin" ? `${counts.open} ticket aperti · ${counts.unread} da leggere` : "Apri un ticket per ritardi, danni, fatturazione o qualsiasi dubbio."}
-      actions={role === "reseller" ? (
-        <Button data-testid="ticket-new-button" onClick={() => setNewOpen(true)} className="h-11 bg-brand px-5 font-semibold text-white hover:bg-brand-hover">
+      actions={
+        <Button data-testid="ticket-new-button" onClick={openNewTicket} className="h-11 bg-brand px-5 font-semibold text-white hover:bg-brand-hover">
           <MessageSquarePlus className="size-4" /> Nuovo ticket
         </Button>
-      ) : undefined}
+      }
     >
       <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
         <section className="rounded-2xl border bg-card shadow-sm" data-testid="ticket-list">
@@ -293,7 +376,17 @@ export default function Support({ role }: { role: "admin" | "reseller" }) {
           </div>
         )}
       </div>
-      {role === "reseller" && <NewTicketDialog open={newOpen} onOpenChange={setNewOpen} onCreated={select} />}
+      <NewTicketDialog
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        onCreated={select}
+        role={role}
+        initialSubject={prefill.subject}
+        initialTracking={prefill.tracking}
+        initialMessage={prefill.message}
+        clients={clients.data ?? []}
+        initialClientId={prefill.client}
+      />
     </DashboardShell>
   );
 }

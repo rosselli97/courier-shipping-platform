@@ -63,6 +63,7 @@ class Shipment(BaseModel):
     label_url: Optional[str] = None
     label_token: Optional[str] = None
     pickup_date: Optional[str] = None
+    pickup_code: Optional[str] = None
     notes: Optional[str] = None
     source: str = "travelboxcontorno"
     fetched_at: Optional[datetime] = None

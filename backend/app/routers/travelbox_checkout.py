@@ -22,7 +22,7 @@ from ..shipments import (
 )
 from ..travelbox_quotes import client_lock, create_travelbox_shipment, preview_travelbox_booking
 
-router = APIRouter(tags=["travelbox"])
+router = APIRouter(tags=["corrieri"])
 logger = logging.getLogger("muvpack.travelbox.checkout")
 
 
@@ -46,7 +46,7 @@ def preview(body: TravelBoxCheckoutRequest, user: User = Depends(get_active_user
             body.sender_contact,
         )
     except AuthError as exc:
-        raise HTTPException(status_code=502, detail=f"Login TravelBox non riuscito: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Login al portale non riuscito: {exc}") from exc
     except NoOffers as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except WriteNotAvailable as exc:
@@ -55,12 +55,12 @@ def preview(body: TravelBoxCheckoutRequest, user: User = Depends(get_active_user
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except UpstreamError as exc:
         logger.warning("TravelBox preview upstream error: %s %s", exc.status_code, exc.path)
-        raise HTTPException(status_code=502, detail="Errore dal portale TravelBox") from exc
+        raise HTTPException(status_code=502, detail="Errore dal portale corrieri") from exc
     except Exception as exc:
         logger.exception("TravelBox preview failed")
-        raise HTTPException(status_code=502, detail="Preview TravelBox non riuscita") from exc
+        raise HTTPException(status_code=502, detail="Preview non riuscita") from exc
     if result is None:
-        raise HTTPException(status_code=503, detail="TravelBox non configurato")
+        raise HTTPException(status_code=503, detail="Portale corrieri non configurato")
     return result
 
 
@@ -94,7 +94,7 @@ def checkout(
             body.confirm,
         )
     except AuthError as exc:
-        raise HTTPException(status_code=502, detail=f"Login TravelBox non riuscito: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Login al portale non riuscito: {exc}") from exc
     except NoOffers as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except WriteNotAvailable as exc:
@@ -105,14 +105,14 @@ def checkout(
         logger.warning("TravelBox checkout upstream error: %s %s", exc.status_code, exc.path)
         raise HTTPException(
             status_code=502,
-            detail="Il portale TravelBox ha rifiutato la creazione. Riprova o verifica i dati sul portale.",
+            detail="Il portale corrieri ha rifiutato la creazione. Riprova o verifica i dati sul portale.",
         ) from exc
     except Exception as exc:
         logger.exception("TravelBox checkout failed")
-        raise HTTPException(status_code=502, detail="Creazione TravelBox non riuscita") from exc
+        raise HTTPException(status_code=502, detail="Creazione spedizione non riuscita") from exc
 
     if result is None:
-        raise HTTPException(status_code=503, detail="TravelBox non configurato")
+        raise HTTPException(status_code=503, detail="Portale corrieri non configurato")
 
     message = result.message
     if result.status == "submitted":
@@ -172,7 +172,7 @@ def import_history(
             rows = client.shipments(page=page, data_dal=start, data_al=end)
     except Exception as exc:
         logger.exception("TravelBox import: elenco non disponibile")
-        raise HTTPException(status_code=502, detail="Elenco spedizioni TravelBox non disponibile") from exc
+        raise HTTPException(status_code=502, detail="Elenco spedizioni non disponibile") from exc
 
     refs = [(row.reference or "").strip().upper() for row in rows if row.reference]
     existing: set[str] = set()
@@ -239,7 +239,7 @@ def import_address_book(
             entries = client.address_book()
     except Exception as exc:
         logger.exception("TravelBox import rubrica: elenco non disponibile")
-        raise HTTPException(status_code=502, detail="Rubrica TravelBox non disponibile") from exc
+        raise HTTPException(status_code=502, detail="Rubrica corrieri non disponibile") from exc
 
     existing = {
         (row.name.strip().casefold(), row.address.strip().casefold(), row.cap.strip())

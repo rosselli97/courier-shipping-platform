@@ -151,6 +151,38 @@ class TrackingEventOut(BaseModel):
     timestamp: str
 
 
+class ShipmentDetailOut(BaseModel):
+    id: str
+    tracking_code: str
+    courier: CourierId
+    courier_name: str
+    status: ShipmentStatus
+    source: Literal["local", "travelbox"] = "local"
+    created_at: str
+    email_status: EmailStatus
+    is_pallet: bool
+    price: float
+    base_cost: float
+    fuel_surcharge: float
+    weight_kg: float
+    billable_weight_kg: float
+    dimensions_cm: str
+    origin_cap: str
+    origin_city: str
+    dest_cap: str
+    dest_city: str
+    recipient_name: str
+    recipient_address: str
+    recipient_email: str | None
+    pickup_code: str | None = None
+    label_available: bool = True
+    owner_id: str
+    owner_name: str
+    owner_email: str
+    owner_role: str
+    events: list[TrackingEventOut]
+
+
 class TrackingResponse(BaseModel):
     tracking_code: str
     courier: CourierId
@@ -395,6 +427,11 @@ class WalletAdjustBody(BaseModel):
     amount: float
 
 
+class WalletRequestCreate(BaseModel):
+    amount: float = Field(gt=0, le=10000)
+    note: str | None = Field(default=None, max_length=500)
+
+
 class ContactInput(BaseModel):
     name: str = Field(min_length=2)
     address: str = Field(min_length=4)
@@ -451,6 +488,7 @@ class TicketCreate(BaseModel):
     category: TicketCategory
     tracking_code: str | None = None
     message: str = Field(min_length=10)
+    client_id: str | None = None
 
 
 class TicketMessageOut(BaseModel):

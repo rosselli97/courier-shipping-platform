@@ -29,8 +29,8 @@ export default function CalculatorForm({ onSubmit, initial }: {
   const contacts = useContacts(!!me.data);
   const book = contacts.isError ? [] : contacts.data ?? [];
   const [contactId, setContactId] = useState<string | null>(null);
-  const [form, setForm] = useState<CalcValues>(initial ?? { o: "20121", d: "00187", oc: "", dc: "", w: "3", l: "40", wi: "30", h: "20", n: "1", p: "0" });
-  const [preset, setPreset] = useState(initial ? "" : "standard");
+  const [form, setForm] = useState<CalcValues>(initial ?? { o: "", d: "", oc: "", dc: "", w: "", l: "", wi: "", h: "", n: "", p: "0" });
+  const [preset, setPreset] = useState("");
   const [options, setOptions] = useState<Record<"o" | "d", ComuneOption[]>>({ o: [], d: [] });
   const [openField, setOpenField] = useState<"o" | "d" | null>(null);
   const [loadingField, setLoadingField] = useState<"o" | "d" | null>(null);
@@ -168,7 +168,7 @@ export default function CalculatorForm({ onSubmit, initial }: {
         <div className="space-y-1.5">
           <Label htmlFor="o">CAP partenza</Label>
           <div className="relative">
-            <Input id="o" inputMode="numeric" maxLength={5} data-testid="calc-origin-cap-input" value={form.o} onChange={set("o")} onFocus={() => setOpenField("o")} className="h-12 font-mono text-base" placeholder="20121" />
+            <Input id="o" inputMode="numeric" maxLength={5} data-testid="calc-origin-cap-input" value={form.o} onChange={set("o")} onFocus={() => setOpenField("o")} className="h-12 font-mono text-base" placeholder="CAP partenza" />
             {openField === "o" && capOk(form.o) && (options.o.length > 0 || loadingField === "o") && (
               <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-52 overflow-auto rounded-xl border bg-white shadow-lg">
                 {loadingField === "o" ? (
@@ -191,7 +191,7 @@ export default function CalculatorForm({ onSubmit, initial }: {
         <div className="space-y-1.5">
           <Label htmlFor="d">CAP destinazione</Label>
           <div className="relative">
-            <Input id="d" inputMode="numeric" maxLength={5} data-testid="calc-dest-cap-input" value={form.d} onChange={set("d")} onFocus={() => setOpenField("d")} className="h-12 font-mono text-base" placeholder="00187" />
+            <Input id="d" inputMode="numeric" maxLength={5} data-testid="calc-dest-cap-input" value={form.d} onChange={set("d")} onFocus={() => setOpenField("d")} className="h-12 font-mono text-base" placeholder="CAP destinazione" />
             {openField === "d" && capOk(form.d) && (options.d.length > 0 || loadingField === "d") && (
               <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-52 overflow-auto rounded-xl border bg-white shadow-lg">
                 {loadingField === "d" ? (
@@ -216,20 +216,20 @@ export default function CalculatorForm({ onSubmit, initial }: {
       <div className="mt-4 grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="w">Peso totale (kg)</Label>
-          <Input id="w" type="number" step="0.1" min="0.1" data-testid="calc-weight-input" value={form.w} onChange={set("w")} className="h-12 text-base" />
+          <Input id="w" type="number" step="0.1" min="0.1" data-testid="calc-weight-input" value={form.w} onChange={set("w")} className="h-12 text-base" placeholder="Peso in kg" />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="n">Colli</Label>
-          <Input id="n" type="number" step="1" min="1" max="100" data-testid="calc-pieces-input" value={form.n} onChange={set("n")} className="h-12 text-base" />
+          <Input id="n" type="number" step="1" min="1" max="100" data-testid="calc-pieces-input" value={form.n} onChange={set("n")} className="h-12 text-base" placeholder="Colli" />
         </div>
       </div>
 
       <div className="mt-4">
         <Label>Dimensioni (cm) — L × P × A</Label>
         <div className="mt-1.5 grid grid-cols-3 gap-2">
-          <Input aria-label="Lunghezza" type="number" min="1" data-testid="calc-dim-length-input" value={form.l} onChange={set("l")} className="h-12 text-base" />
-          <Input aria-label="Larghezza" type="number" min="1" data-testid="calc-dim-width-input" value={form.wi} onChange={set("wi")} className="h-12 text-base" />
-          <Input aria-label="Altezza" type="number" min="1" data-testid="calc-dim-height-input" value={form.h} onChange={set("h")} className="h-12 text-base" />
+          <Input aria-label="Lunghezza" type="number" min="1" data-testid="calc-dim-length-input" value={form.l} onChange={set("l")} className="h-12 text-base" placeholder="Lunghezza" />
+          <Input aria-label="Larghezza" type="number" min="1" data-testid="calc-dim-width-input" value={form.wi} onChange={set("wi")} className="h-12 text-base" placeholder="Larghezza" />
+          <Input aria-label="Altezza" type="number" min="1" data-testid="calc-dim-height-input" value={form.h} onChange={set("h")} className="h-12 text-base" placeholder="Altezza" />
         </div>
       </div>
 

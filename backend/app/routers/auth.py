@@ -10,6 +10,7 @@ from ..config import COOKIE_SECURE, SESSION_COOKIE, SESSION_MAX_AGE, SESSION_SAM
 from ..database import get_db
 from ..deps import get_optional_user
 from ..models import User
+from ..notify import send_signup_email
 from ..schemas import LoginRequest, SignupRequest, UserPublic
 from ..security import create_session_token, hash_password, verify_password
 from ..serializers import user_public
@@ -74,6 +75,7 @@ def signup(body: SignupRequest, response: Response, db: Session = Depends(get_db
     db.add(user)
     db.commit()
     db.refresh(user)
+    send_signup_email(user)
     _set_session(response, user)
     return user_public(user)
 

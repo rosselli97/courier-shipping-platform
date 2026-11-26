@@ -32,6 +32,7 @@ export default function AdminNewShipment() {
     queryKey: ["quote", "admin", req],
     queryFn: () => apiPost<QuoteResponse>("/quote", req),
     enabled: req !== null,
+    refetchInterval: 10_000,
     retry: false,
   });
 
@@ -57,7 +58,7 @@ export default function AdminNewShipment() {
           {!req && (
             <div className="flex items-start gap-3 rounded-2xl border border-dashed bg-card p-6 text-sm text-muted-foreground">
               <Info className="mt-0.5 size-4 shrink-0 text-brand" />
-              Inserisci CAP, peso e dimensioni e premi "Confronta corrieri": vedrai le offerte reali TravelBox per la tratta.
+              Inserisci CAP, peso e dimensioni e premi "Confronta corrieri": vedrai le offerte reali dei corrieri per la tratta.
             </div>
           )}
           {req && quote.isPending && (
@@ -72,7 +73,7 @@ export default function AdminNewShipment() {
             <>
               <p className="mb-3 text-sm text-muted-foreground">
                 {quote.data.origin_city} → {quote.data.dest_city} · {req.pieces} colli, peso tassabile <b className="text-navy">{quote.data.billable_weight_kg} kg</b>
-                {quote.data.provider === "travelbox" ? " · prezzi reali TravelBox (IVA inclusa)" : " · prezzi a costo"}
+                {quote.data.provider === "travelbox" ? " · prezzi reali corrieri (IVA inclusa)" : " · prezzi a costo"}
                 {quote.data.is_pallet && <> · <b className="text-navy">Pallet, {quote.data.pallet_zone}</b></>}
               </p>
               {quote.data.notice && (
@@ -121,7 +122,7 @@ export default function AdminNewShipment() {
               </div>}
               {!isTravelbox && (
                 <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Offerte demo/locali: il ricarico personalizzato è disponibile solo con le offerte reali TravelBox. In fallback si applicano i ricarichi standard.
+                  Offerte demo/locali: il ricarico personalizzato è disponibile solo con le offerte reali dei corrieri. In fallback si applicano i ricarichi standard.
                 </p>
               )}
               <CourierSelectionList quotes={displayQuotes} onSelect={setSelected} />

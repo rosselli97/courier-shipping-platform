@@ -110,6 +110,38 @@ export interface ResellerShipment {
 
 export type EmailStatus = "none" | "pending" | "sent" | "failed";
 
+export interface ShipmentDetail {
+  id: string;
+  tracking_code: string;
+  courier: CourierId;
+  courier_name: string;
+  status: ShipmentStatus;
+  source: "local" | "travelbox";
+  created_at: string;
+  email_status: EmailStatus;
+  is_pallet: boolean;
+  price: number;
+  base_cost: number;
+  fuel_surcharge: number;
+  weight_kg: number;
+  billable_weight_kg: number;
+  dimensions_cm: string;
+  origin_cap: string;
+  origin_city: string;
+  dest_cap: string;
+  dest_city: string;
+  recipient_name: string;
+  recipient_address: string;
+  recipient_email: string | null;
+  pickup_code: string | null;
+  label_available: boolean;
+  owner_id: string;
+  owner_name: string;
+  owner_email: string;
+  owner_role: string;
+  events: TrackingEvent[];
+}
+
 export interface ShipmentCreate extends QuoteRequest {
   courier: CourierId;
   recipient_name: string;
@@ -391,6 +423,7 @@ export interface TicketCreate {
   category: TicketCategory;
   tracking_code: string | null;
   message: string;
+  client_id?: string | null;
 }
 
 export interface NotificationItem {

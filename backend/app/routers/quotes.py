@@ -27,10 +27,10 @@ def quote(body: QuoteRequest, user: User | None = Depends(get_optional_user), db
         fallback = build_quote(db, body, user)
         if body.source == "travelbox":
             fallback.notice = (
-                "Prezzi reali TravelBox non disponibili: accedi con un account Business o riprova. "
+                "Prezzi reali corrieri non disponibili: accedi con un account Business o riprova. "
                 "Stai vedendo le tariffe demo."
                 if user is None
-                else "Prezzi reali TravelBox non disponibili in questo momento. Stai vedendo le tariffe demo."
+                else "Prezzi reali corrieri non disponibili in questo momento. Stai vedendo le tariffe demo."
             )
         return fallback
 

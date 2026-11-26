@@ -11,6 +11,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from .config import PUBLIC_DOMAIN
 from .models import Shipment, User, WalletTx
 from .pricing import COURIERS
 
@@ -86,7 +87,7 @@ def _label_page(c: canvas.Canvas, shipment: Shipment) -> None:
 
     c.setFont("Helvetica", 8)
     c.setFillColor(colors.HexColor("#64748B"))
-    c.drawCentredString(width / 2, margin, "Documento generato da MUVPACK - muvpack.it")
+    c.drawCentredString(width / 2, margin, f"Documento generato da MUVPACK - {PUBLIC_DOMAIN}")
 
 
 def labels_pdf(shipments: list[Shipment]) -> bytes:

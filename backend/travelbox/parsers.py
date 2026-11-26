@@ -674,6 +674,7 @@ def parse_shipment_detail(html: str, shipment_id: str | None = None) -> Shipment
             mapping.DETAIL_INPUT_PREFIXES["recipient"],
         ),
         pickup_date=summary.get("pickup_date"),
+        pickup_code=summary.get("pickup_code"),
         detail_url=f"/vedispedizione/{shipment_id}" if shipment_id else None,
         label_token=label_token,
         label_url=label_url,

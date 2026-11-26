@@ -41,10 +41,10 @@ from .models import (
 T = TypeVar("T")
 
 app = FastAPI(
-    title="TravelBox Contorno Connector",
+    title="Connector corrieri",
     version="0.3.0",
     description=(
-        "API non ufficiale sopra il portale TravelBox Contorno: letture, "
+        "API non ufficiale sopra il portale corrieri: letture, "
         "preventivi, creazione in due fasi (preview / carrello) ed etichette PDF. "
         "Il connettore non chiama mai gli endpoint di pagamento."
     ),

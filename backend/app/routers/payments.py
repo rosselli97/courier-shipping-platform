@@ -2,20 +2,21 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import STRIPE_SECRET_KEY, TOPUP_PACKAGES
+from ..config import SELF_TOPUP_ENABLED, STRIPE_SECRET_KEY, TOPUP_PACKAGES
 from ..database import get_db
 from ..deps import require_reseller
 from ..models import Payment, User, WalletTx
+from ..notify import send_wallet_email
 from ..schemas import CheckoutRequest, CheckoutResponse, PaymentStatus
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
 
-def _credit(db: Session, payment: Payment, user: User) -> None:
+def _credit(db: Session, payment: Payment, user: User, background: BackgroundTasks) -> None:
     if payment.credited:
         return
     user.wallet_balance = round(user.wallet_balance + payment.amount, 2)
@@ -33,10 +34,25 @@ def _credit(db: Session, payment: Payment, user: User) -> None:
         )
     )
     db.commit()
+    background.add_task(
+        send_wallet_email,
+        user.email,
+        user.contact_name or user.company_name,
+        user.role,
+        float(payment.amount),
+        round(user.wallet_balance, 2),
+        "Ricarica portafoglio",
+        "topup",
+    )
 
 
 @router.post("/checkout", response_model=CheckoutResponse)
 def checkout(body: CheckoutRequest, user: User = Depends(require_reseller), db: Session = Depends(get_db)):
+    if not SELF_TOPUP_ENABLED:
+        raise HTTPException(
+            status_code=403,
+            detail="La ricarica va richiesta all'amministrazione dalla tua dashboard",
+        )
     amount = int(body.package_id)
     if amount not in TOPUP_PACKAGES:
         raise HTTPException(status_code=422, detail="Pacchetto non valido")
@@ -94,7 +110,17 @@ def checkout(body: CheckoutRequest, user: User = Depends(require_reseller), db: 
 
 
 @router.get("/status/{session_id}", response_model=PaymentStatus)
-def payment_status(session_id: str, user: User = Depends(require_reseller), db: Session = Depends(get_db)):
+def payment_status(
+    session_id: str,
+    background: BackgroundTasks,
+    user: User = Depends(require_reseller),
+    db: Session = Depends(get_db),
+):
+    if not SELF_TOPUP_ENABLED:
+        raise HTTPException(
+            status_code=403,
+            detail="La ricarica va richiesta all'amministrazione dalla tua dashboard",
+        )
     payment = db.scalar(select(Payment).where(Payment.session_id == session_id))
     if payment is None or payment.user_id != user.id:
         raise HTTPException(status_code=404, detail="Sessione di pagamento non trovata")
@@ -111,11 +137,11 @@ def payment_status(session_id: str, user: User = Depends(require_reseller), db: 
         payment.payment_status = session.payment_status or payment.payment_status
         if payment.payment_status == "paid":
             db.commit()
-            _credit(db, payment, user)
+            _credit(db, payment, user, background)
         else:
             db.commit()
     elif not payment.credited:
-        _credit(db, payment, user)
+        _credit(db, payment, user, background)
 
     db.refresh(user)
     db.refresh(payment)

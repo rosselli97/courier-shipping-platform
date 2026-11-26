@@ -33,6 +33,7 @@ export default function ResellerShipments() {
         title="Le tue spedizioni"
         data={shipments.isError ? undefined : shipments.data}
         isPending={shipments.isPending}
+        role="reseller"
         labelBase="/reseller"
         tid="reseller-profile"
       />

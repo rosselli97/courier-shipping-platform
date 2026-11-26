@@ -3,15 +3,18 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from .models import Contact, Notification, Shipment, Ticket, User, WalletTx
+from .pricing import COURIERS
 from .schemas import (
     AdminNotificationOut,
     ClientRow,
     ContactOut,
     NotificationOut,
     ResellerShipment,
+    ShipmentDetailOut,
     TicketDetail,
     TicketMessageOut,
     TicketSummary,
+    TrackingEventOut,
     UserPublic,
     WalletTxOut,
 )
@@ -56,6 +59,54 @@ def shipment_out(shipment: Shipment) -> ResellerShipment:
             or bool(shipment.label_token)
             or shipment.status != "creata"
         ),
+    )
+
+
+def shipment_detail_out(shipment: Shipment) -> ShipmentDetailOut:
+    courier = COURIERS.get(shipment.courier, {})
+    owner = shipment.owner
+    return ShipmentDetailOut(
+        id=shipment.id,
+        tracking_code=shipment.tracking_code,
+        courier=shipment.courier,  # type: ignore[arg-type]
+        courier_name=courier.get("name", shipment.courier.upper()),
+        status=shipment.status,  # type: ignore[arg-type]
+        source="travelbox" if shipment.tracking_code.upper().startswith("TBC-") else "local",
+        created_at=iso(shipment.created_at),
+        email_status=shipment.email_status,  # type: ignore[arg-type]
+        is_pallet=shipment.is_pallet,
+        price=round(shipment.price, 2),
+        base_cost=round(shipment.base_cost, 2),
+        fuel_surcharge=round(shipment.fuel_surcharge, 2),
+        weight_kg=shipment.weight_kg,
+        billable_weight_kg=shipment.billable_weight_kg,
+        dimensions_cm=f"{shipment.length_cm:g} × {shipment.width_cm:g} × {shipment.height_cm:g} cm",
+        origin_cap=shipment.origin_cap,
+        origin_city=shipment.origin_city,
+        dest_cap=shipment.dest_cap,
+        dest_city=shipment.dest_city,
+        recipient_name=shipment.recipient_name,
+        recipient_address=shipment.recipient_address,
+        recipient_email=shipment.recipient_email,
+        pickup_code=shipment.pickup_code,
+        label_available=(
+            not shipment.tracking_code.upper().startswith("TBC-")
+            or bool(shipment.label_token)
+            or shipment.status != "creata"
+        ),
+        owner_id=owner.id if owner else shipment.owner_id,
+        owner_name=owner.company_name if owner else "",
+        owner_email=owner.email if owner else "",
+        owner_role=owner.role if owner else "",
+        events=[
+            TrackingEventOut(
+                status=event.status,  # type: ignore[arg-type]
+                description=event.description,
+                location=event.location,
+                timestamp=iso(event.timestamp),
+            )
+            for event in shipment.events
+        ],
     )
 
 

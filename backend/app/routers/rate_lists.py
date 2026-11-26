@@ -20,13 +20,16 @@ from ..schemas import (
     RateListMarkupsBody,
     RateListOut,
 )
+from ..travelbox_quotes import clear_quote_cache
 
 router = APIRouter(tags=["rate-lists"])
 
 
 @router.post("/travelbox/rate-lists/import", response_model=RateListImportResult)
 def import_lists(_: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return import_rate_lists(db)
+    result = import_rate_lists(db)
+    clear_quote_cache()
+    return result
 
 
 @router.get("/travelbox/rate-lists", response_model=list[RateListOut])
@@ -49,11 +52,13 @@ def put_rate_list_markups(
     db: Session = Depends(get_db),
 ):
     try:
-        return set_rate_list_markups(
+        result = set_rate_list_markups(
             db,
             body.client_id,
             [rule.model_dump() for rule in body.rules],
         )
+        clear_quote_cache()
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -80,4 +85,5 @@ def patch_rate_list(
     updated = set_rate_list_active(db, list_id, body.active)
     if updated is None:
         raise HTTPException(status_code=404, detail="Listino non trovato")
+    clear_quote_cache()
     return updated
