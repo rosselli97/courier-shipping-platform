@@ -2,14 +2,14 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Tags, TrendingUp, UserRound, Users, Wallet } from "lucide-react";
+import { Plus, Tags, Trash2, TrendingUp, UserRound, Users, Wallet } from "lucide-react";
 import DashboardShell from "@/components/DashboardShell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { apiGet, apiPatch, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { dateIt, errorMessage, eur } from "@/lib/format";
 import type { ClientCreate, ClientRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,7 @@ export default function AdminClients() {
   const [walletFor, setWalletFor] = useState<ClientRow | null>(null);
   const [walletAmt, setWalletAmt] = useState("50");
   const [newOpen, setNewOpen] = useState(false);
+  const [deleteFor, setDeleteFor] = useState<ClientRow | null>(null);
   const [nc, setNc] = useState<ClientCreate>(EMPTY_CLIENT);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin"] });
@@ -41,6 +42,15 @@ export default function AdminClients() {
       refresh();
       setWalletFor(null);
       toast.success(`Saldo ${c.company_name}: ${eur(c.wallet_balance)}`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => apiDelete<void>(`/admin/clients/${id}`),
+    onSuccess: () => {
+      refresh();
+      setDeleteFor(null);
+      toast.success("Cliente eliminato");
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -162,6 +172,15 @@ export default function AdminClients() {
                     <Button variant="outline" size="sm" data-testid="admin-client-wallet-adjust-btn" onClick={() => { setWalletFor(c); setWalletAmt("50"); }}>
                       <Wallet className="size-3.5" /> Saldo
                     </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="admin-client-delete-btn"
+                      onClick={() => setDeleteFor(c)}
+                      className="text-red-700 hover:bg-red-50 hover:text-red-800"
+                    >
+                      <Trash2 className="size-3.5" /> Elimina
+                    </Button>
                   </div>
                 </TableCell>
               </TableRow>
@@ -187,6 +206,31 @@ export default function AdminClients() {
               className="h-11 w-full bg-brand text-white hover:bg-brand-hover"
             >
               <TrendingUp className="size-4" /> Applica rettifica
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteFor !== null} onOpenChange={(o) => !o && setDeleteFor(null)}>
+        <DialogContent data-testid="admin-delete-client-dialog" className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-navy">Elimina cliente</DialogTitle>
+            <DialogDescription>
+              Eliminare <span className="font-semibold">{deleteFor?.company_name}</span>? Verranno rimossi
+              anche spedizioni, saldo, contatti, ticket e notifiche. L&apos;operazione è irreversibile.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" className="h-11" onClick={() => setDeleteFor(null)} disabled={remove.isPending}>
+              Annulla
+            </Button>
+            <Button
+              data-testid="admin-delete-client-confirm-button"
+              className="h-11 flex-1 bg-red-600 text-white hover:bg-red-700"
+              disabled={remove.isPending}
+              onClick={() => deleteFor && remove.mutate(deleteFor.id)}
+            >
+              <Trash2 className="size-4" /> {remove.isPending ? "Eliminazione…" : "Elimina definitivamente"}
             </Button>
           </DialogFooter>
         </DialogContent>

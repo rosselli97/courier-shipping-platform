@@ -16,7 +16,11 @@ def get_optional_user(request: Request, db: Session = Depends(get_db)) -> User |
     user_id = read_session_token(token)
     if not user_id:
         return None
-    return db.get(User, user_id)
+    user = db.get(User, user_id)
+    # Un account sospeso perde subito la sessione: il portale lo tratta come sloggato.
+    if user is None or user.status != "active":
+        return None
+    return user
 
 
 def get_current_user(user: User | None = Depends(get_optional_user)) -> User:

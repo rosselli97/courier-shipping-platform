@@ -10,7 +10,19 @@ from sqlalchemy.orm import Session
 from .. import notifications as notifications_service
 from ..database import get_db
 from ..deps import require_admin
-from ..models import MarkupRule, PalletRate, Shipment, User, WalletTx, new_id
+from ..models import (
+    Contact,
+    MarkupRule,
+    Notification,
+    PalletRate,
+    Payment,
+    RateListMarkup,
+    Shipment,
+    Ticket,
+    User,
+    WalletTx,
+    new_id,
+)
 from ..notify import send_wallet_email
 from ..pdfs import labels_pdf, month_bounds
 from ..pricing import (
@@ -360,6 +372,43 @@ def client_status(client_id: str, body: ClientStatusBody, _: User = Depends(requ
     db.commit()
     db.refresh(user)
     return _client_row(db, user)
+
+
+@router.delete("/clients/{client_id}", status_code=204)
+def delete_client(
+    client_id: str,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    user = _get_client(db, client_id)
+
+    # Notifiche ricevute dal cliente e riferimenti come autore.
+    for note in db.scalars(select(Notification).where(Notification.user_id == user.id)):
+        db.delete(note)
+    for note in db.scalars(select(Notification).where(Notification.created_by == user.id)):
+        note.created_by = None
+
+    for payment in db.scalars(select(Payment).where(Payment.user_id == user.id)):
+        db.delete(payment)
+    for tx in db.scalars(select(WalletTx).where(WalletTx.user_id == user.id)):
+        db.delete(tx)
+    for contact in db.scalars(select(Contact).where(Contact.user_id == user.id)):
+        db.delete(contact)
+    for rule in db.scalars(select(MarkupRule).where(MarkupRule.client_id == user.id)):
+        db.delete(rule)
+    for rule in db.scalars(select(RateListMarkup).where(RateListMarkup.client_id == user.id)):
+        db.delete(rule)
+    for ticket in db.scalars(select(Ticket).where(Ticket.client_id == user.id)):
+        db.delete(ticket)
+    for shipment in db.scalars(select(Shipment).where(Shipment.owner_id == user.id)):
+        db.delete(shipment)
+
+    db.delete(user)
+    db.commit()
+    clear_quote_cache()
+
+    response = Response(status_code=204)
+    return response
 
 
 @router.post("/clients/{client_id}/wallet", response_model=ClientRow)

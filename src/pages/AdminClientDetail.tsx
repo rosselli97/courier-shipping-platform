@@ -1,11 +1,14 @@
-import { Link, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Building2, Loader2, MapPin, Package, Phone, TrendingUp, Wallet } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ArrowLeft, Building2, Loader2, MapPin, Package, Phone, Trash2, TrendingUp, Wallet } from "lucide-react";
 import DashboardShell from "@/components/DashboardShell";
 import ShipmentsTable from "@/components/ShipmentsTable";
-import { buttonVariants } from "@/components/ui/button";
-import { apiGet } from "@/lib/api";
-import { dateIt, eur } from "@/lib/format";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { apiDelete, apiGet } from "@/lib/api";
+import { dateIt, errorMessage, eur } from "@/lib/format";
 import type { ClientRow, ResellerShipment } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +26,9 @@ function InfoRow({ icon: Icon, label, value }: { icon: typeof Building2; label: 
 
 export default function AdminClientDetail() {
   const { clientId = "" } = useParams();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const client = useQuery({
     queryKey: ["admin", "client", clientId],
     queryFn: () => apiGet<ClientRow>(`/admin/clients/${clientId}`),
@@ -36,19 +42,41 @@ export default function AdminClientDetail() {
 
   const data = client.isError ? undefined : client.data;
 
+  const remove = useMutation({
+    mutationFn: () => apiDelete<void>(`/admin/clients/${clientId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Cliente eliminato");
+      navigate("/admin/clienti");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
   return (
     <DashboardShell
       role="admin"
       title={data?.company_name ?? "Profilo cliente"}
       subtitle={data ? `${data.email} · ${data.vat_number}` : "Anagrafica del cliente e spedizioni effettuate."}
       actions={
-        <Link
-          to="/admin/clienti"
-          data-testid="admin-client-detail-back-link"
-          className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2")}
-        >
-          <ArrowLeft className="size-4" /> Tutti i clienti
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {data && (
+            <Button
+              variant="outline"
+              data-testid="admin-client-detail-delete-btn"
+              onClick={() => setConfirmDelete(true)}
+              className="h-11 gap-2 text-red-700 hover:bg-red-50 hover:text-red-800"
+            >
+              <Trash2 className="size-4" /> Elimina cliente
+            </Button>
+          )}
+          <Link
+            to="/admin/clienti"
+            data-testid="admin-client-detail-back-link"
+            className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2")}
+          >
+            <ArrowLeft className="size-4" /> Tutti i clienti
+          </Link>
+        </div>
       }
     >
       {client.isPending && (
@@ -145,6 +173,30 @@ export default function AdminClientDetail() {
           />
         </>
       )}
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DialogContent data-testid="admin-delete-client-detail-dialog" className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-navy">Elimina cliente</DialogTitle>
+            <DialogDescription>
+              Eliminare <span className="font-semibold">{data?.company_name}</span>? Verranno rimossi anche
+              spedizioni, saldo, contatti, ticket e notifiche. L&apos;operazione è irreversibile.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" className="h-11" onClick={() => setConfirmDelete(false)} disabled={remove.isPending}>
+              Annulla
+            </Button>
+            <Button
+              data-testid="admin-delete-client-detail-confirm-button"
+              className="h-11 flex-1 bg-red-600 text-white hover:bg-red-700"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate()}
+            >
+              <Trash2 className="size-4" /> {remove.isPending ? "Eliminazione…" : "Elimina definitivamente"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardShell>
   );
 }
