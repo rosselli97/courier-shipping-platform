@@ -176,11 +176,9 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
           <DialogTitle className="font-heading text-navy">
             {quote?.source === "travelbox" ? "Dati mittente e destinatario" : "Dati destinatario"}
           </DialogTitle>
-          <DialogDescription>
-            {quote?.source === "travelbox"
-              ? "Completa i dati della spedizione: verrà creata nel carrello spedizioni, senza pagamento."
-              : "Completa i dati per generare la lettera di vettura."}
-          </DialogDescription>
+          {quote?.source !== "travelbox" && (
+            <DialogDescription>Completa i dati per generare la lettera di vettura.</DialogDescription>
+          )}
         </DialogHeader>
         {tbResult ? (
           <div className="space-y-4">
@@ -440,9 +438,6 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
                   </div>
                 )}
               </div>
-              <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand">
-                Verrà creata sul portale corrieri e messa nel carrello. Nessun pagamento automatico.
-              </p>
             </>
           )}
           {insufficient && (
