@@ -8,7 +8,7 @@ from ..database import get_db
 from ..models import Shipment
 from ..pricing import COURIERS
 from ..schemas import TrackingEventOut, TrackingResponse
-from ..serializers import iso
+from ..serializers import iso, visible_events
 from ..shipments import advance_tracking
 
 router = APIRouter(tags=["tracking"])
@@ -36,6 +36,6 @@ def tracking(code: str, db: Session = Depends(get_db)):
                 location=event.location,
                 timestamp=iso(event.timestamp),
             )
-            for event in shipment.events
+            for event in visible_events(shipment)
         ],
     )

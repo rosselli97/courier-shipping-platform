@@ -13,6 +13,7 @@ from travelbox.config import Settings
 
 from .config import (
     TRAVELBOX_QUOTE_CACHE_TTL,
+    TRAVELBOX_QUOTE_STALE_TTL,
     TRAVELBOX_QUOTES_ENABLED,
     TRAVELBOX_QUOTES_PUBLIC,
     TRAVELBOX_SENDER_CAP,
@@ -39,6 +40,8 @@ FRIENDLY = {
 
 _cache: dict[tuple, tuple[float, dict]] = {}
 _cache_lock = threading.Lock()
+_refresh_lock = threading.Lock()
+_refreshing: set[tuple] = set()
 _client_lock = threading.Lock()
 # Alias pubblico per chi usa lo stesso client (es. import storico).
 client_lock = _client_lock
@@ -224,13 +227,20 @@ def _resolve_sender() -> dict[str, str] | None:
     return None
 
 
-def _cache_get(key: tuple) -> dict | None:
+def _cache_lookup(key: tuple) -> tuple[dict | None, bool]:
+    """Ritorna (valore, fresco). Il valore puo' essere stale ma ancora servibile."""
     now = time.monotonic()
     with _cache_lock:
         entry = _cache.get(key)
-        if entry and now < entry[0]:
-            return entry[1]
-    return None
+        if entry is None:
+            return None, False
+        expires, value = entry
+        if now < expires:
+            return value, True
+        if now < expires + TRAVELBOX_QUOTE_STALE_TTL:
+            return value, False
+        _cache.pop(key, None)
+    return None, False
 
 
 def _cache_set(key: tuple, value: dict) -> None:
@@ -238,6 +248,28 @@ def _cache_set(key: tuple, value: dict) -> None:
         return
     with _cache_lock:
         _cache[key] = (time.monotonic() + TRAVELBOX_QUOTE_CACHE_TTL, value)
+
+
+def _refresh_cache_async(key: tuple, req: QuoteRequest, sender: dict[str, str]) -> None:
+    """Aggiorna un preventivo scaduto senza far aspettare la richiesta corrente."""
+    with _refresh_lock:
+        if key in _refreshing:
+            return
+        _refreshing.add(key)
+
+    def run() -> None:
+        try:
+            draft = _build_draft(req, sender)
+            with _client_lock:
+                result = get_client().quote(draft)
+            _cache_set(key, {"result": result, "sender": sender})
+        except Exception:
+            logger.exception("TravelBox: aggiornamento preventivo in background non riuscito")
+        finally:
+            with _refresh_lock:
+                _refreshing.discard(key)
+
+    threading.Thread(target=run, name="travelbox-quote-refresh", daemon=True).start()
 
 
 def clear_quote_cache() -> None:
@@ -402,8 +434,10 @@ def quote_with_travelbox(
         req.pieces,
         req.is_pallet,
     )
-    cached = _cache_get(key)
+    cached, fresh = _cache_lookup(key)
     if cached is not None:
+        if not fresh:
+            _refresh_cache_async(key, req, cached["sender"])
         return _build_quotes(cached["result"], cached["sender"], req, user, db)
 
     sender = _resolve_sender()

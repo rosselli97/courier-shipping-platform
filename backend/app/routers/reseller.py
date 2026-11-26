@@ -29,7 +29,7 @@ from ..shipments import (
     is_travelbox_shipment,
     refresh_pickup_code,
     remove_travelbox_cart_item,
-    sync_travelbox_shipments,
+    sync_travelbox_shipments_background,
     travelbox_label,
 )
 
@@ -131,11 +131,12 @@ def request_wallet_topup(
 
 
 @router.get("/shipments", response_model=list[ResellerShipment])
-def list_shipments(user: User = Depends(require_reseller), db: Session = Depends(get_db)):
-    try:
-        sync_travelbox_shipments(db)
-    except Exception:
-        logger.exception("TravelBox sync non riuscito")
+def list_shipments(
+    background: BackgroundTasks,
+    user: User = Depends(require_reseller),
+    db: Session = Depends(get_db),
+):
+    background.add_task(sync_travelbox_shipments_background)
     shipments = _own_shipments(db, user)
     for shipment in shipments:
         advance_tracking(db, shipment)

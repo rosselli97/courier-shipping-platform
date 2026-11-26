@@ -57,7 +57,7 @@ from ..shipments import (
     is_travelbox_shipment,
     refresh_pickup_code,
     remove_travelbox_cart_item,
-    sync_travelbox_shipments,
+    sync_travelbox_shipments_background,
     travelbox_label,
 )
 
@@ -416,13 +416,13 @@ def client_detail(
 
 @router.get("/clients/{client_id}/shipments", response_model=list[ResellerShipment])
 def client_shipments(
-    client_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)
+    client_id: str,
+    background: BackgroundTasks,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
 ):
     client = _get_client(db, client_id)
-    try:
-        sync_travelbox_shipments(db)
-    except Exception:
-        logger.exception("TravelBox sync non riuscito")
+    background.add_task(sync_travelbox_shipments_background)
     rows = list(
         db.scalars(
             select(Shipment)
@@ -536,11 +536,12 @@ def _get_shipment(db: Session, shipment_id: str) -> Shipment:
 
 
 @router.get("/shipments", response_model=list[ResellerShipment])
-def admin_shipments(_: User = Depends(require_admin), db: Session = Depends(get_db)):
-    try:
-        sync_travelbox_shipments(db)
-    except Exception:
-        logger.exception("TravelBox sync non riuscito")
+def admin_shipments(
+    background: BackgroundTasks,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    background.add_task(sync_travelbox_shipments_background)
     rows = list(
         db.scalars(
             select(Shipment)

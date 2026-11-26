@@ -32,7 +32,9 @@ export default function AdminNewShipment() {
     queryKey: ["quote", "admin", req],
     queryFn: () => apiPost<QuoteResponse>("/quote", req),
     enabled: req !== null,
-    refetchInterval: 10_000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
     retry: false,
   });
 

@@ -62,6 +62,17 @@ def shipment_out(shipment: Shipment) -> ResellerShipment:
     )
 
 
+HIDDEN_EVENT_PREFIXES = ("Spedizione creata sul portale corrieri",)
+
+
+def visible_events(shipment: Shipment):
+    return [
+        event
+        for event in shipment.events
+        if not event.description.startswith(HIDDEN_EVENT_PREFIXES)
+    ]
+
+
 def shipment_detail_out(shipment: Shipment) -> ShipmentDetailOut:
     courier = COURIERS.get(shipment.courier, {})
     owner = shipment.owner
@@ -105,7 +116,7 @@ def shipment_detail_out(shipment: Shipment) -> ShipmentDetailOut:
                 location=event.location,
                 timestamp=iso(event.timestamp),
             )
-            for event in shipment.events
+            for event in visible_events(shipment)
         ],
     )
 

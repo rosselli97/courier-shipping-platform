@@ -264,6 +264,19 @@ def sync_travelbox_shipments(db: Session, *, force: bool = False) -> dict:
     return {"local": len(local), "deleted": deleted, "updated": updated, "labels": labels}
 
 
+def sync_travelbox_shipments_background() -> None:
+    """Esegue il sync su una sessione dedicata, dopo aver risposto al client."""
+    from .database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        sync_travelbox_shipments(db)
+    except Exception:
+        logger.exception("TravelBox sync in background non riuscito")
+    finally:
+        db.close()
+
+
 def travelbox_label(db: Session, shipment: Shipment) -> tuple[bytes, str, str]:
     """Etichetta PDF reale da TravelBox, con token salvato o letto dal dettaglio."""
     from travelbox.api import get_client
@@ -513,15 +526,6 @@ def record_travelbox_shipment(
     )
     db.add(shipment)
     db.flush()
-    db.add(
-        TrackingEvent(
-            shipment_id=shipment.id,
-            status="creata",
-            description=f"Spedizione creata sul portale corrieri ({reference})",
-            location=shipment.origin_city,
-            timestamp=datetime.now(timezone.utc),
-        )
-    )
 
     if user.role != "admin":
         user.wallet_balance = round(user.wallet_balance - selling_price, 2)

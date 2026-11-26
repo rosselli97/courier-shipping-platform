@@ -47,6 +47,9 @@ SELF_TOPUP_ENABLED = os.getenv("SELF_TOPUP_ENABLED", "0") == "1"
 TRAVELBOX_QUOTES_ENABLED = os.getenv("TRAVELBOX_QUOTES_ENABLED", "1") == "1"
 TRAVELBOX_QUOTES_PUBLIC = os.getenv("TRAVELBOX_QUOTES_PUBLIC", "0") == "1"
 TRAVELBOX_QUOTE_CACHE_TTL = int(os.getenv("TRAVELBOX_QUOTE_CACHE_TTL", "300"))
+# Dopo la scadenza il preventivo viene comunque servito subito (stale) mentre
+# un thread in background lo aggiorna dal portale.
+TRAVELBOX_QUOTE_STALE_TTL = int(os.getenv("TRAVELBOX_QUOTE_STALE_TTL", "21600"))
 TRAVELBOX_SENDER_ID = os.getenv("TRAVELBOX_SENDER_ID", "").strip()
 TRAVELBOX_SENDER_CITY = os.getenv("TRAVELBOX_SENDER_CITY", "").strip()
 TRAVELBOX_SENDER_CAP = os.getenv("TRAVELBOX_SENDER_CAP", "").strip()

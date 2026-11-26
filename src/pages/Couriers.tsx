@@ -33,7 +33,9 @@ export default function Couriers() {
   const quote = useQuery({
     queryKey: ["quote", req],
     queryFn: () => apiPost<QuoteResponse>("/quote", req),
-    refetchInterval: 10_000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
     retry: false,
   });
 
