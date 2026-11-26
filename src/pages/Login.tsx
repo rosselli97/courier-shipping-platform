@@ -49,7 +49,7 @@ export default function Login() {
         <div className="mx-auto w-full max-w-sm">
           <div className="lg:hidden"><BrandLogo className="h-6" /></div>
           <h1 className="mt-8 font-heading text-3xl font-bold text-navy lg:mt-0">Accedi</h1>
-          <p className="mt-1 text-muted-foreground">Area riservata rivenditori e amministrazione.</p>
+          <p className="mt-1 text-muted-foreground">Area riservata privati, aziende e amministrazione.</p>
 
           <form
             className="mt-8 space-y-4"

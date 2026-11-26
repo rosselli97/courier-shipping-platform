@@ -349,6 +349,7 @@ def create_client(
         # Password casuale non comunicata: il cliente la sceglie dal link di invito.
         password_hash=hash_password(secrets.token_urlsafe(32)),
         role="reseller",
+        account_type="azienda",
         company_name=body.company_name.strip(),
         vat_number=vat,
         wallet_balance=round(body.initial_balance, 2),

@@ -32,6 +32,7 @@ def user_public(user: User) -> UserPublic:
         email=user.email,
         role=user.role,  # type: ignore[arg-type]
         company_name=user.company_name,
+        account_type=user.account_type if user.account_type in ("privato", "azienda") else "azienda",  # type: ignore[arg-type]
         wallet_balance=round(user.wallet_balance, 2),
         status=user.status,  # type: ignore[arg-type]
     )
@@ -176,6 +177,7 @@ def client_row(user: User, shipments: int, revenue: float, custom_markups: int) 
         email=user.email,
         company_name=user.company_name,
         vat_number=user.vat_number,
+        account_type=user.account_type if user.account_type in ("privato", "azienda") else "azienda",  # type: ignore[arg-type]
         wallet_balance=round(user.wallet_balance, 2),
         status=user.status,  # type: ignore[arg-type]
         shipments=shipments,

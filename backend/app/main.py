@@ -37,6 +37,7 @@ def apply_migrations() -> None:
             "password_token_hash": "VARCHAR(64)",
             "password_token_kind": "VARCHAR(16)",
             "password_token_expires": "TIMESTAMP",
+            "account_type": "VARCHAR(16) DEFAULT 'azienda'",
         }
         for column, sql_type in user_migrations.items():
             if column not in user_columns:

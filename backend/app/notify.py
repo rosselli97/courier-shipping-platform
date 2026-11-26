@@ -47,7 +47,7 @@ MUVPACK
 
 SIGNUP_TEXT = """Ciao {name},
 
-benvenuto in MUVPACK! Il tuo account rivenditore e' stato attivato.
+benvenuto in MUVPACK! Il tuo account e' stato attivato.
 
 Azienda: {company}
 Email di accesso: {email}
@@ -243,7 +243,7 @@ def send_signup_email(user: User) -> str:
     )
     html_body = _layout(
         title="Benvenuto in MUVPACK",
-        intro=f"Ciao {name}, il tuo account rivenditore è attivo. Da ora puoi calcolare i preventivi e gestire le tue spedizioni dalla tua area riservata.",
+        intro=f"Ciao {name}, il tuo account MUVPACK è attivo. Da ora puoi calcolare i preventivi e gestire le tue spedizioni dalla tua area riservata.",
         rows=[
             ("Azienda", user.company_name),
             ("Email di accesso", user.email),

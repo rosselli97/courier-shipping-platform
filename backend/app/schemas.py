@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 CourierId = Literal["poste", "brt", "dhl", "fedex", "ups", "other"]
 ShipmentStatus = Literal["creata", "in_transito", "in_consegna", "consegnata", "giacenza"]
@@ -24,8 +24,9 @@ class LoginRequest(BaseModel):
 
 
 class SignupRequest(BaseModel):
-    company_name: str = Field(min_length=2)
-    vat_number: str = Field(min_length=11, max_length=13)
+    account_type: Literal["privato", "azienda"] = "azienda"
+    company_name: str | None = None
+    vat_number: str | None = None
     email: str
     password: str = Field(min_length=8)
     contact_name: str | None = None
@@ -33,12 +34,24 @@ class SignupRequest(BaseModel):
     address: str | None = None
     accept_terms: Literal[True]
 
+    @model_validator(mode="after")
+    def _check_type_fields(self):
+        if self.account_type == "azienda":
+            if not (self.company_name or "").strip():
+                raise ValueError("Ragione sociale obbligatoria")
+            if not (self.vat_number or "").strip():
+                raise ValueError("Partita IVA obbligatoria")
+        elif not (self.contact_name or "").strip():
+            raise ValueError("Nome e cognome obbligatorio")
+        return self
+
 
 class UserPublic(BaseModel):
     id: str
     email: str
     role: Role
     company_name: str
+    account_type: Literal["privato", "azienda"] = "azienda"
     wallet_balance: float
     status: AccountStatus
 
@@ -399,6 +412,7 @@ class ClientRow(BaseModel):
     email: str
     company_name: str
     vat_number: str
+    account_type: Literal["privato", "azienda"] = "azienda"
     wallet_balance: float
     status: AccountStatus
     shipments: int

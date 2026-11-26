@@ -24,6 +24,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(16), default="reseller")
+    account_type: Mapped[str] = mapped_column(String(16), default="azienda")
     company_name: Mapped[str] = mapped_column(String(255))
     vat_number: Mapped[str] = mapped_column(String(32), default="")
     contact_name: Mapped[str | None] = mapped_column(String(255), nullable=True)

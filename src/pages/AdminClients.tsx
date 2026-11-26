@@ -129,6 +129,11 @@ export default function AdminClients() {
                     >
                       {c.company_name}
                     </Link>
+                    {c.account_type === "privato" && (
+                      <span data-testid="admin-client-private-badge" className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">
+                        Privato
+                      </span>
+                    )}
                     {c.self_registered && (
                       <span data-testid="admin-client-self-registered-badge" className="rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
                         Registrato online
@@ -147,7 +152,7 @@ export default function AdminClients() {
                     </p>
                   )}
                 </TableCell>
-                <TableCell className="font-mono text-xs">{c.vat_number}</TableCell>
+                <TableCell className="font-mono text-xs">{c.vat_number || "—"}</TableCell>
                 <TableCell className="text-right">
                   <Link to={`/admin/clienti/${c.id}`} className="font-semibold text-brand hover:underline">
                     {c.shipments}

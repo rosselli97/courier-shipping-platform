@@ -56,7 +56,7 @@ export default function AdminClientDetail() {
     <DashboardShell
       role="admin"
       title={data?.company_name ?? "Profilo cliente"}
-      subtitle={data ? `${data.email} · ${data.vat_number}` : "Anagrafica del cliente e spedizioni effettuate."}
+      subtitle={data ? [data.email, data.vat_number || (data.account_type === "privato" ? "Privato" : "")].filter(Boolean).join(" · ") : "Anagrafica del cliente e spedizioni effettuate."}
       actions={
         <div className="flex flex-wrap gap-2">
           {data && (
@@ -118,7 +118,7 @@ export default function AdminClientDetail() {
               </div>
 
               <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                <InfoRow icon={Building2} label="Partita IVA" value={data.vat_number} />
+                <InfoRow icon={Building2} label={data.account_type === "privato" ? "Tipo account" : "Partita IVA"} value={data.account_type === "privato" ? "Privato" : data.vat_number} />
                 <InfoRow icon={Phone} label="Telefono" value={data.phone ?? ""} />
                 <InfoRow icon={MapPin} label="Indirizzo" value={data.address ?? ""} />
                 <InfoRow icon={TrendingUp} label="Cliente dal" value={dateIt(data.created_at)} />

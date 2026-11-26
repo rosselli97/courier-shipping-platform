@@ -67,21 +67,29 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
 @router.post("/signup", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
 def signup(body: SignupRequest, response: Response, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
-    vat = body.vat_number.replace(" ", "").upper()
-    if not VAT_RE.match(vat):
-        raise HTTPException(status_code=422, detail="Partita IVA non valida")
+    account_type = body.account_type
+    contact_name = (body.contact_name or "").strip() or None
+    vat = (body.vat_number or "").replace(" ", "").upper()
+    if account_type == "azienda":
+        if not VAT_RE.match(vat):
+            raise HTTPException(status_code=422, detail="Partita IVA non valida")
+    else:
+        vat = ""
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status_code=409, detail="Email gia registrata")
-    if db.scalar(select(User).where(User.vat_number == vat)):
+    if account_type == "azienda" and db.scalar(select(User).where(User.vat_number == vat)):
         raise HTTPException(status_code=409, detail="Partita IVA gia registrata")
+
+    company_name = (body.company_name or "").strip() if account_type == "azienda" else (contact_name or "")
 
     user = User(
         email=email,
         password_hash=hash_password(body.password),
         role="reseller",
-        company_name=body.company_name.strip(),
+        account_type=account_type,
+        company_name=company_name,
         vat_number=vat,
-        contact_name=(body.contact_name or "").strip() or None,
+        contact_name=contact_name,
         phone=(body.phone or "").strip() or None,
         address=(body.address or "").strip() or None,
         wallet_balance=0.0,

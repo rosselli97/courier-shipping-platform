@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BadgePercent, Building2, CheckCircle2, ChevronDown, Truck, Zap } from "lucide-react";
+import { BadgePercent, Building2, CheckCircle2, ChevronDown, Truck, UserRound, Zap } from "lucide-react";
 import { BrandLogo, Chevrons } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,23 +18,27 @@ const EMPTY = { company_name: "", vat_number: "", email: "", password: "", confi
 
 export default function Signup() {
   const [f, setF] = useState(EMPTY);
+  const [accountType, setAccountType] = useState<"privato" | "azienda">("azienda");
   const [terms, setTerms] = useState(false);
   const [showExtra, setShowExtra] = useState(false);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
+  const isCompany = accountType === "azienda";
   const vatClean = f.vat_number.replace(/\s/g, "").toUpperCase();
-  const vatOk = /^(IT)?\d{11}$/.test(vatClean);
+  const vatOk = !isCompany || /^(IT)?\d{11}$/.test(vatClean);
+  const superName = isCompany ? f.company_name : f.contact_name;
   const pwOk = f.password.length >= 8;
   const matchOk = f.password === f.confirm;
-  const valid = f.company_name.trim().length >= 2 && vatOk && /\S+@\S+\.\S+/.test(f.email) && pwOk && matchOk && terms;
+  const valid = superName.trim().length >= 2 && vatOk && /\S+@\S+\.\S+/.test(f.email) && pwOk && matchOk && terms;
 
   const signup = useMutation({
     mutationFn: () => {
       const body: SignupRequest = {
-        company_name: f.company_name.trim(),
-        vat_number: vatClean,
+        account_type: accountType,
+        company_name: isCompany ? f.company_name.trim() : null,
+        vat_number: isCompany ? vatClean : null,
         email: f.email.trim(),
         password: f.password,
         contact_name: f.contact_name.trim() || null,
@@ -61,7 +65,7 @@ export default function Signup() {
         <Chevrons className="pointer-events-none absolute -bottom-10 -right-20 w-[560px] text-brand/10" />
         <BrandLogo variant="white" className="h-6" />
         <div className="relative mt-auto max-w-md">
-          <h2 className="font-heading text-4xl font-extrabold leading-tight">Apri il tuo account Business in 1 minuto.</h2>
+          <h2 className="font-heading text-4xl font-extrabold leading-tight">Apri il tuo account in 1 minuto.</h2>
           <ul className="mt-8 space-y-4 text-slate-200">
             <li className="flex gap-3"><Zap className="size-5 text-brand" /> Attivo subito, nessun canone mensile</li>
             <li className="flex gap-3"><Truck className="size-5 text-brand" /> Poste Italiane, BRT e DHL da un solo pannello</li>
@@ -74,7 +78,7 @@ export default function Signup() {
         <div className="mx-auto w-full max-w-md">
           <div className="lg:hidden"><BrandLogo className="h-6" /></div>
           <h1 data-testid="signup-title" className="mt-8 font-heading text-3xl font-bold text-navy lg:mt-0">Registrati</h1>
-          <p className="mt-1 text-muted-foreground">Crea l'account rivenditore della tua azienda.</p>
+          <p className="mt-1 text-muted-foreground">Crea il tuo account privato o aziendale.</p>
 
           <form
             data-testid="signup-form"
@@ -84,21 +88,58 @@ export default function Signup() {
               if (valid) signup.mutate();
             }}
           >
+            <div data-testid="signup-account-type" className="grid grid-cols-2 gap-2 rounded-xl border bg-white p-1">
+              <button
+                type="button"
+                data-testid="signup-type-privato"
+                aria-pressed={!isCompany}
+                onClick={() => setAccountType("privato")}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
+                  !isCompany ? "bg-brand text-white" : "text-slate-600 hover:bg-muted",
+                )}
+              >
+                <UserRound className="size-4" /> Privato
+              </button>
+              <button
+                type="button"
+                data-testid="signup-type-azienda"
+                aria-pressed={isCompany}
+                onClick={() => setAccountType("azienda")}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
+                  isCompany ? "bg-brand text-white" : "text-slate-600 hover:bg-muted",
+                )}
+              >
+                <Building2 className="size-4" /> Azienda
+              </button>
+            </div>
+
             <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <Building2 className="size-3.5" /> Dati aziendali
+              {isCompany ? <Building2 className="size-3.5" /> : <UserRound className="size-3.5" />}
+              {isCompany ? "Dati aziendali" : "Dati personali"}
             </p>
+            {isCompany ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="su-company">Ragione sociale *</Label>
+                  <Input id="su-company" required autoComplete="organization" data-testid="signup-company-input" value={f.company_name} onChange={set("company_name")} className="h-11 bg-white" placeholder="Rossi Logistica Srl" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="su-vat">Partita IVA *</Label>
+                  <Input id="su-vat" required data-testid="signup-vat-input" value={f.vat_number} onChange={set("vat_number")} className="h-11 bg-white font-mono uppercase" placeholder="IT01234567890" />
+                  {f.vat_number && !vatOk && <p data-testid="signup-vat-error" className="text-xs text-destructive">11 cifre, con o senza prefisso IT.</p>}
+                </div>
+              </>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="su-name">Nome e cognome *</Label>
+                <Input id="su-name" required autoComplete="name" data-testid="signup-name-input" value={f.contact_name} onChange={set("contact_name")} className="h-11 bg-white" placeholder="Mario Rossi" />
+              </div>
+            )}
             <div className="space-y-1.5">
-              <Label htmlFor="su-company">Ragione sociale *</Label>
-              <Input id="su-company" required autoComplete="organization" data-testid="signup-company-input" value={f.company_name} onChange={set("company_name")} className="h-11 bg-white" placeholder="Rossi Logistica Srl" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="su-vat">Partita IVA *</Label>
-              <Input id="su-vat" required data-testid="signup-vat-input" value={f.vat_number} onChange={set("vat_number")} className="h-11 bg-white font-mono uppercase" placeholder="IT01234567890" />
-              {f.vat_number && !vatOk && <p data-testid="signup-vat-error" className="text-xs text-destructive">11 cifre, con o senza prefisso IT.</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="su-email">Email aziendale *</Label>
-              <Input id="su-email" type="email" required autoComplete="email" data-testid="signup-email-input" value={f.email} onChange={set("email")} className="h-11 bg-white" placeholder="ordini@azienda.it" />
+              <Label htmlFor="su-email">{isCompany ? "Email aziendale *" : "Email *"}</Label>
+              <Input id="su-email" type="email" required autoComplete="email" data-testid="signup-email-input" value={f.email} onChange={set("email")} className="h-11 bg-white" placeholder={isCompany ? "ordini@azienda.it" : "mario.rossi@email.it"} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -126,16 +167,18 @@ export default function Signup() {
             </button>
             {showExtra && (
               <div className="space-y-4 rounded-xl bg-white p-4 animate-fade-up" data-testid="signup-extra-section">
-                <div className="space-y-1.5">
-                  <Label htmlFor="su-contact">Referente</Label>
-                  <Input id="su-contact" autoComplete="name" data-testid="signup-contact-input" value={f.contact_name} onChange={set("contact_name")} className="h-11" placeholder="Mario Rossi" />
-                </div>
+                {isCompany && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="su-contact">Referente</Label>
+                    <Input id="su-contact" autoComplete="name" data-testid="signup-contact-input" value={f.contact_name} onChange={set("contact_name")} className="h-11" placeholder="Mario Rossi" />
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   <Label htmlFor="su-phone">Telefono</Label>
                   <Input id="su-phone" type="tel" autoComplete="tel" data-testid="signup-phone-input" value={f.phone} onChange={set("phone")} className="h-11" placeholder="+39 02 1234567" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="su-address">Indirizzo sede</Label>
+                  <Label htmlFor="su-address">{isCompany ? "Indirizzo sede" : "Indirizzo"}</Label>
                   <Input id="su-address" autoComplete="street-address" data-testid="signup-address-input" value={f.address} onChange={set("address")} className="h-11" placeholder="Via Roma 1, 20121 Milano" />
                 </div>
               </div>

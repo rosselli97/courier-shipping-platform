@@ -8,6 +8,7 @@ export interface UserPublic {
   email: string;
   role: "admin" | "reseller";
   company_name: string;
+  account_type: "privato" | "azienda";
   wallet_balance: number;
   status: "active" | "suspended";
 }
@@ -326,6 +327,7 @@ export interface ClientRow {
   email: string;
   company_name: string;
   vat_number: string;
+  account_type: "privato" | "azienda";
   wallet_balance: number;
   status: "active" | "suspended";
   shipments: number;
@@ -340,8 +342,9 @@ export interface ClientRow {
 }
 
 export interface SignupRequest {
-  company_name: string;
-  vat_number: string;
+  account_type: "privato" | "azienda";
+  company_name: string | null;
+  vat_number: string | null;
   email: string;
   password: string;
   contact_name: string | null;
