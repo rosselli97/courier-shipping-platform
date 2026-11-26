@@ -32,6 +32,10 @@ class User(Base):
     wallet_balance: Mapped[float] = mapped_column(Float, default=0.0)
     status: Mapped[str] = mapped_column(String(16), default="active")
     self_registered: Mapped[bool] = mapped_column(Boolean, default=True)
+    must_set_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    password_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    password_token_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    password_token_expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     shipments: Mapped[list[Shipment]] = relationship(back_populates="owner")

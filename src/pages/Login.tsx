@@ -63,7 +63,12 @@ export default function Login() {
               <Input id="email" type="email" required autoComplete="email" data-testid="login-email-input" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 bg-white" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                <Link to="/password-dimenticata" data-testid="login-forgot-password-link" className="text-xs font-semibold text-brand hover:underline">
+                  Password dimenticata?
+                </Link>
+              </div>
               <Input id="password" type="password" required autoComplete="current-password" data-testid="login-password-input" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 bg-white" />
             </div>
             <Button type="submit" data-testid="login-submit-button" disabled={login.isPending} className="h-12 w-full bg-brand text-base font-semibold text-white hover:bg-brand-hover">

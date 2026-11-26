@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Tags, Trash2, TrendingUp, UserRound, Users, Wallet } from "lucide-react";
+import { Mail, Plus, Tags, Trash2, TrendingUp, UserRound, Users, Wallet } from "lucide-react";
 import DashboardShell from "@/components/DashboardShell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { dateIt, errorMessage, eur } from "@/lib/format";
 import type { ClientCreate, ClientRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const EMPTY_CLIENT: ClientCreate = { email: "", company_name: "", vat_number: "", password: "", initial_balance: 0 };
+const EMPTY_CLIENT: ClientCreate = { email: "", company_name: "", vat_number: "", initial_balance: 0 };
 
 export default function AdminClients() {
   const qc = useQueryClient();
@@ -54,13 +54,21 @@ export default function AdminClients() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const resend = useMutation({
+    mutationFn: (id: string) => apiPost<ClientRow>(`/admin/clients/${id}/invite`),
+    onSuccess: (c) => {
+      refresh();
+      toast.success(`Invito reinviato a ${c.email}`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const create = useMutation({
     mutationFn: (body: ClientCreate) => apiPost<ClientRow>("/admin/clients", body),
     onSuccess: (c) => {
       refresh();
       setNewOpen(false);
       setNc(EMPTY_CLIENT);
-      toast.success(`Cliente ${c.company_name} creato`);
+      toast.success(`Cliente ${c.company_name} creato`, { description: `Email di invito inviata a ${c.email}.` });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -126,6 +134,11 @@ export default function AdminClients() {
                         Registrato online
                       </span>
                     )}
+                    {c.invite_pending && (
+                      <span data-testid="admin-client-invite-badge" className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        Password da impostare
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs text-muted-foreground">{c.email}</p>
                   {(c.contact_name || c.phone) && (
@@ -172,6 +185,17 @@ export default function AdminClients() {
                     <Button variant="outline" size="sm" data-testid="admin-client-wallet-adjust-btn" onClick={() => { setWalletFor(c); setWalletAmt("50"); }}>
                       <Wallet className="size-3.5" /> Saldo
                     </Button>
+                    {c.invite_pending && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-testid="admin-client-resend-invite-btn"
+                        disabled={resend.isPending || c.status !== "active"}
+                        onClick={() => resend.mutate(c.id)}
+                      >
+                        <Mail className="size-3.5" /> Invito
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -240,7 +264,7 @@ export default function AdminClients() {
         <DialogContent data-testid="admin-new-client-dialog" className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-heading text-navy">Nuovo cliente B2B</DialogTitle>
-            <DialogDescription>Crea un account rivenditore con accesso alla piattaforma.</DialogDescription>
+            <DialogDescription>Crea un account rivenditore: il cliente riceverà un'email con il link per scegliere la propria password.</DialogDescription>
           </DialogHeader>
           <form
             className="space-y-3"
@@ -253,7 +277,6 @@ export default function AdminClients() {
               ["company_name", "Ragione sociale", "text"],
               ["vat_number", "Partita IVA", "text"],
               ["email", "Email", "email"],
-              ["password", "Password iniziale", "text"],
             ] as const).map(([key, label, type]) => (
               <div key={key} className="space-y-1.5">
                 <Label htmlFor={`nc-${key}`}>{label}</Label>

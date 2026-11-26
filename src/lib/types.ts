@@ -336,6 +336,7 @@ export interface ClientRow {
   phone: string | null;
   address: string | null;
   self_registered: boolean;
+  invite_pending: boolean;
 }
 
 export interface SignupRequest {
@@ -353,7 +354,6 @@ export interface ClientCreate {
   email: string;
   company_name: string;
   vat_number: string;
-  password: string;
   initial_balance: number;
 }
 

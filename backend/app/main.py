@@ -29,7 +29,20 @@ def apply_migrations() -> None:
     from sqlalchemy import inspect, text
 
     inspector = inspect(engine)
-    if "shipments" not in inspector.get_table_names():
+    tables = set(inspector.get_table_names())
+    if "users" in tables:
+        user_columns = {column["name"] for column in inspector.get_columns("users")}
+        user_migrations = {
+            "must_set_password": "BOOLEAN DEFAULT FALSE",
+            "password_token_hash": "VARCHAR(64)",
+            "password_token_kind": "VARCHAR(16)",
+            "password_token_expires": "TIMESTAMP",
+        }
+        for column, sql_type in user_migrations.items():
+            if column not in user_columns:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE users ADD COLUMN {column} {sql_type}"))
+    if "shipments" not in tables:
         return
     columns = {column["name"] for column in inspector.get_columns("shipments")}
     if "label_token" not in columns:

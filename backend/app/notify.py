@@ -58,6 +58,21 @@ Grazie,
 MUVPACK
 """
 
+PASSWORD_LINK_TEXT = """Ciao {name},
+
+per {action} usa questo link (valido 48 ore):
+
+{url}
+
+Azienda: {company}
+Email di accesso: {email}
+
+Se non hai richiesto tu questa operazione, ignora questa email.
+
+Grazie,
+MUVPACK
+"""
+
 
 @lru_cache(maxsize=1)
 def _logo_bytes() -> bytes | None:
@@ -237,6 +252,37 @@ def send_signup_email(user: User) -> str:
         cta_url=f"{PUBLIC_BASE_URL}/login",
     )
     return _send(user.email, "Benvenuto in MUVPACK", text_body, html_body)
+
+
+def send_password_link_email(user: User, token: str, kind: str = "invite") -> str:
+    name = user.contact_name or user.company_name
+    url = f"{PUBLIC_BASE_URL}/imposta-password?token={token}"
+    invite = kind == "invite"
+    action = "impostare la password del tuo account" if invite else "reimpostare la password"
+    title = "Attiva il tuo account MUVPACK" if invite else "Reimposta la password"
+    intro = (
+        f"Ciao {name}, il tuo account rivenditore MUVPACK è pronto. Scegli ora la password che userai per accedere."
+        if invite
+        else f"Ciao {name}, abbiamo ricevuto la richiesta di reimpostare la password del tuo account."
+    )
+    text_body = PASSWORD_LINK_TEXT.format(
+        name=name,
+        action=action,
+        url=url,
+        company=user.company_name,
+        email=user.email,
+    )
+    html_body = _layout(
+        title=title,
+        intro=intro,
+        rows=[
+            ("Azienda", user.company_name),
+            ("Email di accesso", user.email),
+        ],
+        cta_label="Scegli la password" if invite else "Imposta una nuova password",
+        cta_url=url,
+    )
+    return _send(user.email, title, text_body, html_body)
 
 
 def send_notification_email(

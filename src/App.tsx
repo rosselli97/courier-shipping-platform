@@ -4,6 +4,8 @@ import Home from "@/pages/Home";
 import Couriers from "@/pages/Couriers";
 import Tracking from "@/pages/Tracking";
 import Login from "@/pages/Login";
+import SetPassword from "@/pages/SetPassword";
+import ForgotPassword from "@/pages/ForgotPassword";
 import Signup from "@/pages/Signup";
 import ResellerDashboard from "@/pages/ResellerDashboard";
 import ResellerShipments from "@/pages/ResellerShipments";
@@ -30,6 +32,8 @@ export default function App() {
         <Route path="/spedisci" element={<Couriers />} />
         <Route path="/traccia/:code" element={<Tracking />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/imposta-password" element={<SetPassword />} />
+        <Route path="/password-dimenticata" element={<ForgotPassword />} />
         <Route path="/registrati" element={<Signup />} />
         <Route path="/notifiche" element={<RequireRole role="reseller"><Notifications /></RequireRole>} />
         <Route path="/dashboard" element={<RequireRole role="reseller"><ResellerDashboard /></RequireRole>} />

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
@@ -23,7 +24,7 @@ from ..models import (
     WalletTx,
     new_id,
 )
-from ..notify import send_wallet_email
+from ..notify import send_password_link_email, send_wallet_email
 from ..pdfs import labels_pdf, month_bounds
 from ..pricing import (
     COURIERS,
@@ -60,6 +61,7 @@ from ..schemas import (
     ShipmentDetailOut,
     WalletAdjustBody,
 )
+from ..routers.auth import issue_password_token
 from ..security import hash_password
 from ..travelbox_quotes import clear_quote_cache
 from ..serializers import client_row, shipment_detail_out, shipment_out, wallet_tx_out
@@ -330,7 +332,12 @@ def clients(_: User = Depends(require_admin), db: Session = Depends(get_db)):
 
 
 @router.post("/clients", response_model=ClientRow, status_code=201)
-def create_client(body: ClientCreate, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+def create_client(
+    body: ClientCreate,
+    background: BackgroundTasks,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     email = body.email.strip().lower()
     vat = body.vat_number.replace(" ", "").upper()
     if db.scalar(select(User).where(User.email == email)):
@@ -339,16 +346,19 @@ def create_client(body: ClientCreate, _: User = Depends(require_admin), db: Sess
         raise HTTPException(status_code=409, detail="Partita IVA gia registrata")
     user = User(
         email=email,
-        password_hash=hash_password(body.password),
+        # Password casuale non comunicata: il cliente la sceglie dal link di invito.
+        password_hash=hash_password(secrets.token_urlsafe(32)),
         role="reseller",
         company_name=body.company_name.strip(),
         vat_number=vat,
         wallet_balance=round(body.initial_balance, 2),
         status="active",
         self_registered=False,
+        must_set_password=True,
     )
     db.add(user)
     db.flush()
+    invite_token = issue_password_token(user, "invite")
     if body.initial_balance:
         db.add(
             WalletTx(
@@ -362,6 +372,25 @@ def create_client(body: ClientCreate, _: User = Depends(require_admin), db: Sess
         )
     db.commit()
     db.refresh(user)
+    background.add_task(send_password_link_email, user, invite_token, "invite")
+    return _client_row(db, user)
+
+
+@router.post("/clients/{client_id}/invite", response_model=ClientRow)
+def resend_client_invite(
+    client_id: str,
+    background: BackgroundTasks,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    user = _get_client(db, client_id)
+    if user.status != "active":
+        raise HTTPException(status_code=409, detail="Cliente sospeso: riattivalo prima di inviare l'invito")
+    raw = issue_password_token(user, "invite")
+    user.must_set_password = True
+    db.commit()
+    db.refresh(user)
+    background.add_task(send_password_link_email, user, raw, "invite")
     return _client_row(db, user)
 
 

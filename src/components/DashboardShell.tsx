@@ -1,12 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { Bell, BookUser, ChevronDown, ChevronLeft, ChevronRight, Headset, LifeBuoy, LogOut, Package, Calculator, LayoutDashboard, Receipt, Search, ShieldCheck, Tags, Users } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Bell, BookUser, ChevronDown, ChevronLeft, ChevronRight, Headset, KeyRound, LifeBuoy, LogOut, Package, Calculator, LayoutDashboard, Receipt, Search, ShieldCheck, Tags, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BrandLogo, Chevrons } from "@/components/brand";
 import NotificationBell from "@/components/NotificationBell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { apiPost } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { errorMessage } from "@/lib/format";
 import { endSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +87,10 @@ export default function DashboardShell({ title, subtitle, actions, children, rol
   const loc = useLocation();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const [pwOpen, setPwOpen] = useState(false);
+  const [currentPw, setCurrentPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem("muvpack.sidebar.collapsed") === "1";
@@ -88,6 +98,21 @@ export default function DashboardShell({ title, subtitle, actions, children, rol
   useEffect(() => {
     window.localStorage.setItem("muvpack.sidebar.collapsed", collapsed ? "1" : "0");
   }, [collapsed]);
+  const changePassword = useMutation({
+    mutationFn: () =>
+      apiPost<{ ok: boolean }>("/auth/change-password", {
+        current_password: currentPw,
+        new_password: newPw,
+      }),
+    onSuccess: () => {
+      toast.success("Password aggiornata");
+      setPwOpen(false);
+      setCurrentPw("");
+      setNewPw("");
+      setConfirmPw("");
+    },
+    onError: (e) => toast.error(errorMessage(e, "Cambio password non riuscito")),
+  });
   const nav: NavItem[] = role === "admin"
     ? ADMIN_NAV
     : [
@@ -172,6 +197,17 @@ export default function DashboardShell({ title, subtitle, actions, children, rol
               </>
             )}
             <button
+              data-testid="change-password-button"
+              title={collapsed ? "Cambia password" : undefined}
+              onClick={() => setPwOpen(true)}
+              className={cn(
+                "flex items-center rounded-lg text-sm text-slate-300 transition-colors hover:bg-white/5 hover:text-white",
+                collapsed ? "mx-auto justify-center px-0 py-2.5" : "mt-3 w-full gap-2 px-3 py-2",
+              )}
+            >
+              <KeyRound className="size-4" /> {!collapsed && "Cambia password"}
+            </button>
+            <button
               data-testid="logout-button"
               title={collapsed ? "Esci" : undefined}
               onClick={() => void endSession()}
@@ -189,6 +225,9 @@ export default function DashboardShell({ title, subtitle, actions, children, rol
         <BrandLogo className="h-5" />
         <div className="flex items-center gap-2">
           <NotificationBell className="size-9" />
+          <button onClick={() => setPwOpen(true)} className="text-sm font-medium text-navy">
+            Password
+          </button>
           <button data-testid="logout-button-mobile" onClick={() => void endSession()} className="text-sm font-medium text-navy">
             Esci
           </button>
@@ -232,6 +271,46 @@ export default function DashboardShell({ title, subtitle, actions, children, rol
         </div>
         {children}
       </main>
+
+      <Dialog open={pwOpen} onOpenChange={setPwOpen}>
+        <DialogContent data-testid="change-password-dialog" className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-navy">Cambia password</DialogTitle>
+            <DialogDescription>Inserisci la password attuale e scegline una nuova (minimo 8 caratteri).</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              changePassword.mutate();
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="pw-current">Password attuale</Label>
+              <Input id="pw-current" type="password" required autoComplete="current-password" data-testid="change-password-current-input" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} className="h-11" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pw-new">Nuova password</Label>
+              <Input id="pw-new" type="password" required minLength={8} autoComplete="new-password" data-testid="change-password-new-input" value={newPw} onChange={(e) => setNewPw(e.target.value)} className="h-11" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pw-confirm">Conferma nuova password</Label>
+              <Input id="pw-confirm" type="password" required autoComplete="new-password" data-testid="change-password-confirm-input" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} className="h-11" />
+              {confirmPw.length > 0 && newPw !== confirmPw && <p className="text-xs text-destructive">Le password non coincidono.</p>}
+            </div>
+            <DialogFooter>
+              <Button
+                type="submit"
+                data-testid="change-password-submit-button"
+                disabled={changePassword.isPending || newPw.length < 8 || newPw !== confirmPw}
+                className="h-11 w-full bg-brand text-white hover:bg-brand-hover"
+              >
+                {changePassword.isPending ? "Salvataggio…" : "Aggiorna password"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

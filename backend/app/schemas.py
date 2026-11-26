@@ -409,18 +409,37 @@ class ClientRow(BaseModel):
     phone: str | None
     address: str | None
     self_registered: bool
+    invite_pending: bool = False
 
 
 class ClientCreate(BaseModel):
     email: str
     company_name: str = Field(min_length=2)
     vat_number: str = Field(min_length=11, max_length=13)
-    password: str = Field(min_length=8)
     initial_balance: float = Field(ge=0)
 
 
 class ClientStatusBody(BaseModel):
     status: AccountStatus
+
+
+class SetPasswordBody(BaseModel):
+    password: str = Field(min_length=8)
+
+
+class ForgotPasswordBody(BaseModel):
+    email: str
+
+
+class ChangePasswordBody(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8)
+
+
+class PasswordTokenInfo(BaseModel):
+    email: str
+    company_name: str
+    kind: Literal["invite", "reset"]
 
 
 class WalletAdjustBody(BaseModel):

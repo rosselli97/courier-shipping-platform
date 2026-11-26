@@ -186,6 +186,7 @@ def client_row(user: User, shipments: int, revenue: float, custom_markups: int) 
         phone=user.phone,
         address=user.address,
         self_registered=user.self_registered,
+        invite_pending=bool(user.must_set_password),
     )
 
 

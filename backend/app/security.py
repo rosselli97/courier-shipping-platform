@@ -9,6 +9,17 @@ import time
 from .config import SECRET_KEY, SESSION_MAX_AGE
 
 _ITERATIONS = 200_000
+PASSWORD_TOKEN_MAX_AGE = 60 * 60 * 48
+
+
+def hash_password_token(raw: str) -> str:
+    return hashlib.sha256(f"{SECRET_KEY}:{raw}".encode()).hexdigest()
+
+
+def create_password_token() -> tuple[str, str]:
+    """Ritorna (token in chiaro per il link, hash da salvare nel database)."""
+    raw = secrets.token_urlsafe(32)
+    return raw, hash_password_token(raw)
 
 
 def hash_password(password: str) -> str:
