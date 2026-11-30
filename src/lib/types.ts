@@ -322,6 +322,13 @@ export interface AdminChargeResult {
   note: string | null;
 }
 
+export interface ClientRateMarkup {
+  list_id: string;
+  list_name: string;
+  type: MarkupType;
+  value: number;
+}
+
 export interface ClientRow {
   id: string;
   email: string;
@@ -339,6 +346,8 @@ export interface ClientRow {
   address: string | null;
   self_registered: boolean;
   invite_pending: boolean;
+  courier_markups: MarkupRule[];
+  rate_list_markups: ClientRateMarkup[];
 }
 
 export interface SignupRequest {

@@ -20,6 +20,7 @@ from ..models import (
     RateListMarkup,
     Shipment,
     Ticket,
+    TravelBoxRateList,
     User,
     WalletTx,
     new_id,
@@ -48,6 +49,7 @@ from ..schemas import (
     ClientCreate,
     ClientMarkup,
     ClientMarkupBody,
+    ClientRateMarkup,
     ClientRow,
     ClientStatusBody,
     CourierSplit,
@@ -135,15 +137,34 @@ def _client_row(db: Session, user: User) -> ClientRow:
             )
         )
     )
-    overrides = db.scalar(
-        select(MarkupRule.id).where(MarkupRule.client_id == user.id).limit(1)
-    )
-    custom = len(client_overrides(db, user.id)) if overrides else 0
+    courier_rules = client_overrides(db, user.id)
+    courier_markups = [
+        MarkupRuleOut(courier=courier, type=rule_type, value=rule_value)  # type: ignore[arg-type]
+        for courier, (rule_type, rule_value) in courier_rules.items()
+        if rule_value > 0
+    ]
+    rate_rows = db.execute(
+        select(
+            TravelBoxRateList.id,
+            TravelBoxRateList.name,
+            RateListMarkup.type,
+            RateListMarkup.value,
+        )
+        .join(RateListMarkup, RateListMarkup.list_id == TravelBoxRateList.id)
+        .where(RateListMarkup.client_id == user.id, RateListMarkup.value > 0)
+        .order_by(TravelBoxRateList.name)
+    ).all()
+    rate_list_markups = [
+        ClientRateMarkup(list_id=row[0], list_name=row[1] or row[0], type=row[2], value=row[3])  # type: ignore[arg-type]
+        for row in rate_rows
+    ]
     return client_row(
         user,
         shipments=len(shipments),
         revenue=sum(s.price for s in shipments),
-        custom_markups=custom,
+        custom_markups=len(courier_rules),
+        courier_markups=courier_markups,
+        rate_list_markups=rate_list_markups,
     )
 
 

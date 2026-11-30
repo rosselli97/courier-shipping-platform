@@ -407,6 +407,13 @@ class PalletRatesResponse(BaseModel):
     rates: list[PalletRate]
 
 
+class ClientRateMarkup(BaseModel):
+    list_id: str
+    list_name: str
+    type: MarkupType
+    value: float
+
+
 class ClientRow(BaseModel):
     id: str
     email: str
@@ -424,6 +431,8 @@ class ClientRow(BaseModel):
     address: str | None
     self_registered: bool
     invite_pending: bool = False
+    courier_markups: list[MarkupRule] = []
+    rate_list_markups: list[ClientRateMarkup] = []
 
 
 class ClientCreate(BaseModel):

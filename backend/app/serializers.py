@@ -171,7 +171,14 @@ def admin_notification_out(
     )
 
 
-def client_row(user: User, shipments: int, revenue: float, custom_markups: int) -> ClientRow:
+def client_row(
+    user: User,
+    shipments: int,
+    revenue: float,
+    custom_markups: int,
+    courier_markups=None,
+    rate_list_markups=None,
+) -> ClientRow:
     return ClientRow(
         id=user.id,
         email=user.email,
@@ -189,6 +196,8 @@ def client_row(user: User, shipments: int, revenue: float, custom_markups: int) 
         address=user.address,
         self_registered=user.self_registered,
         invite_pending=bool(user.must_set_password),
+        courier_markups=courier_markups or [],
+        rate_list_markups=rate_list_markups or [],
     )
 
 

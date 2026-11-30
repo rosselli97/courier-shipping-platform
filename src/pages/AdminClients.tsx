@@ -10,11 +10,14 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
-import { dateIt, errorMessage, eur } from "@/lib/format";
+import { dateIt, COURIER_NAME, errorMessage, eur } from "@/lib/format";
 import type { ClientCreate, ClientRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const EMPTY_CLIENT: ClientCreate = { email: "", company_name: "", vat_number: "", initial_balance: 0 };
+
+const ruleText = (rule: { type: "percent" | "fixed"; value: number }) =>
+  rule.type === "percent" ? `+${rule.value}%` : `+${rule.value.toFixed(2)} €`;
 
 export default function AdminClients() {
   const qc = useQueryClient();
@@ -109,6 +112,7 @@ export default function AdminClients() {
               <TableHead className="text-right">Spedizioni</TableHead>
               <TableHead className="text-right">Fatturato</TableHead>
               <TableHead className="text-right">Saldo</TableHead>
+              <TableHead>Ricarico</TableHead>
               <TableHead>Cliente dal</TableHead>
               <TableHead>Stato</TableHead>
               <TableHead className="pr-5 text-right">Azioni</TableHead>
@@ -116,7 +120,7 @@ export default function AdminClients() {
           </TableHeader>
           <TableBody>
             {clients.isPending && (
-              <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">Caricamento...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="py-10 text-center text-muted-foreground">Caricamento...</TableCell></TableRow>
             )}
             {rows.map((c) => (
               <TableRow key={c.id} data-testid={`admin-client-row-${c.email}`} className="hover:bg-muted/50">
@@ -160,6 +164,27 @@ export default function AdminClients() {
                 </TableCell>
                 <TableCell className="text-right">{eur(c.revenue)}</TableCell>
                 <TableCell data-testid="admin-client-wallet-value" className="text-right font-semibold text-navy">{eur(c.wallet_balance)}</TableCell>
+                <TableCell data-testid="admin-client-markup-cell">
+                  {c.courier_markups.length === 0 && c.rate_list_markups.length === 0 ? (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  ) : (
+                    <div className="flex max-w-52 flex-wrap gap-1">
+                      {c.courier_markups.map((m) => (
+                        <span key={`c-${m.courier}`} title={`Ricarico corriere ${COURIER_NAME[m.courier]}`} className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+                          {COURIER_NAME[m.courier]} {ruleText(m)}
+                        </span>
+                      ))}
+                      {c.rate_list_markups.slice(0, 2).map((m) => (
+                        <span key={`l-${m.list_id}`} title={`Ricarico listino ${m.list_name}`} className="rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                          {m.list_name} {ruleText(m)}
+                        </span>
+                      ))}
+                      {c.rate_list_markups.length > 2 && (
+                        <span className="text-[10px] text-muted-foreground">+{c.rate_list_markups.length - 2} listini</span>
+                      )}
+                    </div>
+                  )}
+                </TableCell>
                 <TableCell className="text-sm text-muted-foreground">{dateIt(c.created_at)}</TableCell>
                 <TableCell>
                   <button
