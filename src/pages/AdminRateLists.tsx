@@ -18,10 +18,14 @@ import type {
   RateList,
   RateListDetail,
   RateListImportResult,
+  RateMarkup,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const TYPE_LABEL: Record<MarkupType, string> = { percent: "Percentuale %", fixed: "Fisso €" };
+
+const markupText = (type: MarkupType, value: string | number) =>
+  type === "percent" ? `+${value}%` : `+${Number(value).toFixed(2)} €`;
 
 interface Row {
   list: RateList;
@@ -158,8 +162,20 @@ function Editor({
   const [detailFor, setDetailFor] = useState<RateList | null>(null);
   const [quickStandardType, setQuickStandardType] = useState<MarkupType>("percent");
   const [quickStandardValue, setQuickStandardValue] = useState("");
-  const [quickClientType, setQuickClientType] = useState<MarkupType>("percent");
-  const [quickClientValue, setQuickClientValue] = useState("");
+  const savedCustom = lists
+    .map((list) => list.client_markup)
+    .filter((markup): markup is RateMarkup => Boolean(markup && markup.value > 0));
+  const [quickClientType, setQuickClientType] = useState<MarkupType>(savedCustom[0]?.type ?? "percent");
+  const [quickClientValue, setQuickClientValue] = useState(() => {
+    if (savedCustom.length === 0) return "";
+    const first = savedCustom[0];
+    return savedCustom.every((m) => m.type === first.type && m.value === first.value)
+      ? String(first.value)
+      : "";
+  });
+  const savedByList = lists
+    .filter((list) => list.client_markup && list.client_markup.value > 0)
+    .map((list) => ({ list, markup: list.client_markup! }));
 
   const update = (id: string, patch: Partial<Row>) =>
     setRows((current) => current.map((row) => (row.list.id === id ? { ...row, ...patch } : row)));
@@ -264,6 +280,32 @@ function Editor({
             Salva modifiche
           </Button>
         </div>
+        {clientId && (
+          <div data-testid="rate-lists-saved-client-markups" className="mt-3 rounded-xl border border-brand/30 bg-brand-soft/40 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-brand">
+              Ricarichi salvati per {clientName ?? "questo cliente"}
+            </p>
+            {savedByList.length === 0 ? (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Nessun ricarico personalizzato: per questo cliente valgono i ricarichi standard.
+              </p>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {savedByList.map(({ list, markup }) => (
+                  <span
+                    key={list.id}
+                    data-testid={`rate-list-saved-markup-${list.id}`}
+                    title={list.name}
+                    className="inline-flex max-w-full items-center gap-1 rounded-full border border-brand/30 bg-white px-2.5 py-1 text-xs font-semibold text-brand"
+                  >
+                    <span className="max-w-40 truncate">{list.name}</span>
+                    <span className="font-mono">{markupText(markup.type, markup.value)}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
           <div className="rounded-xl border bg-white p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
