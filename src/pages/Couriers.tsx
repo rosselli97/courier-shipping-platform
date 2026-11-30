@@ -35,7 +35,7 @@ export default function Couriers() {
     queryFn: () => apiPost<QuoteResponse>("/quote", req),
     refetchInterval: false,
     refetchOnWindowFocus: false,
-    staleTime: 60_000,
+    staleTime: 0,
     retry: false,
   });
 

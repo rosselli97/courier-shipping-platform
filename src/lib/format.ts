@@ -44,5 +44,6 @@ export function errorMessage(e: unknown, fallback = "Si è verificato un errore"
     if (typeof d === "string") return d;
     return "Controlla i dati inseriti";
   }
+  if (e instanceof Error && e.message) return e.message;
   return fallback;
 }

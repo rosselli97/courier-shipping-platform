@@ -34,7 +34,7 @@ export default function AdminNewShipment() {
     enabled: req !== null,
     refetchInterval: false,
     refetchOnWindowFocus: false,
-    staleTime: 60_000,
+    staleTime: 0,
     retry: false,
   });
 

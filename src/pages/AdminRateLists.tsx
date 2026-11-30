@@ -51,10 +51,19 @@ function rowsFromLists(lists: RateList[]): Row[] {
   });
 }
 
+function parseMarkupValue(value: string | number): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  const normalized = String(value).trim().replace(",", ".");
+  if (normalized === "") return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
 function rulesPayload(items: { list: RateList; type: MarkupType; value: string }[]) {
-  return items
-    .filter((item) => String(item.value).trim() !== "")
-    .map((item) => ({ list_id: item.list.id, type: item.type, value: Number(item.value) }));
+  return items.flatMap((item) => {
+    const parsed = parseMarkupValue(item.value);
+    return parsed === null ? [] : [{ list_id: item.list.id, type: item.type, value: parsed }];
+  });
 }
 
 function formatValidity(list: RateList) {
@@ -232,25 +241,59 @@ function Editor({
 
   const saveAll = useMutation({
     mutationFn: async () => {
+      const standardValue = quickStandardValue.trim().replace(",", ".");
+      const clientValue = quickClientValue.trim().replace(",", ".");
+      if (quickStandardValue.trim() !== "" && parseMarkupValue(quickStandardValue) === null) {
+        throw new Error("Valore del ricarico standard non valido");
+      }
+      if (clientId && quickClientValue.trim() !== "" && parseMarkupValue(quickClientValue) === null) {
+        throw new Error("Valore del ricarico cliente non valido");
+      }
+      // Il valore scritto nel riquadro rapido viene applicato automaticamente
+      // al salvataggio, anche se non si preme prima "Applica".
+      const effectiveRows = rows.map((row) => {
+        let next = row;
+        if (quickStandardValue.trim() !== "") {
+          next = { ...next, standardType: quickStandardType, standardValue };
+        }
+        if (clientId && quickClientValue.trim() !== "") {
+          next = { ...next, custom: true, customType: quickClientType, customValue: clientValue };
+        }
+        return next;
+      });
+      const invalid = effectiveRows.find(
+        (row) => row.custom && parseMarkupValue(row.customValue) === null,
+      );
+      if (clientId && invalid) {
+        throw new Error(`Inserisci un valore valido per il listino "${invalid.list.name}"`);
+      }
+
       await apiPut<RateList[]>("/travelbox/rate-lists/markups", {
         client_id: null,
         rules: rulesPayload(
-          rows.map((row) => ({ list: row.list, type: row.standardType, value: row.standardValue })),
+          effectiveRows.map((row) => ({ list: row.list, type: row.standardType, value: row.standardValue })),
         ),
       });
       if (clientId) {
         await apiPut<RateList[]>("/travelbox/rate-lists/markups", {
           client_id: clientId,
           rules: rulesPayload(
-            rows
+            effectiveRows
               .filter((row) => row.custom)
               .map((row) => ({ list: row.list, type: row.customType, value: row.customValue })),
           ),
         });
       }
+      return effectiveRows;
     },
-    onSuccess: () => {
-      toast.success(clientId ? "Ricarico standard e cliente salvati" : "Ricarichi standard salvati");
+    onSuccess: (effectiveRows) => {
+      setRows(effectiveRows);
+      const customCount = effectiveRows.filter((row) => row.custom).length;
+      toast.success(
+        clientId
+          ? `Ricarichi salvati: ${customCount} listini personalizzati per ${clientName ?? "il cliente"}`
+          : "Ricarichi standard salvati",
+      );
       onSaved();
     },
     onError: (error) => toast.error(errorMessage(error)),
