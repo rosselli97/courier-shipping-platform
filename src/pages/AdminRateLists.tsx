@@ -461,6 +461,7 @@ export default function AdminRateLists() {
         `/travelbox/rate-lists${clientId ? `?client_id=${encodeURIComponent(clientId)}` : ""}`,
       ),
     staleTime: 60_000,
+    refetchInterval: false,
     refetchOnWindowFocus: false,
   });
 
@@ -580,7 +581,7 @@ export default function AdminRateLists() {
           </div>
         ) : (
           <Editor
-            key={`${clientId || "standard"}-${lists.dataUpdatedAt}`}
+            key={clientId || "standard"}
             lists={lists.data ?? []}
             clientId={clientId}
             clientName={selectedClient?.company_name}
