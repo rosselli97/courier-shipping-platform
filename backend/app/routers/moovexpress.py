@@ -109,8 +109,8 @@ def checkout(
         if allowed_dropoff and dropoff_type not in allowed_dropoff:
             raise HTTPException(status_code=422, detail="Tipo di deposito non valido")
 
-    dest_province = mx.province_for_cap(body.dest_cap)
-    origin_province = mx.province_for_cap(body.origin_cap)
+    dest_province = mx.province_for_cap(body.dest_cap, body.dest_city)
+    origin_province = mx.province_for_cap(body.origin_cap, body.origin_city)
     if not dest_province:
         raise HTTPException(status_code=422, detail="Provincia non trovata per il CAP destinazione")
     if not origin_province:

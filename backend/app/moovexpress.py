@@ -82,6 +82,14 @@ POINTS_TTL = 3600.0
 _province_cache: dict[str, str] = {}
 _province_lock = threading.Lock()
 _cap_map: dict[str, str] | None = None
+_city_map: dict[str, str] | None = None
+
+
+def _normalize_city(value: str | None) -> str:
+    import unicodedata
+
+    text = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode().lower()
+    return " ".join(text.replace("'", " ").replace("-", " ").split())
 
 
 def get_account(force: bool = False) -> dict[str, Any] | None:
@@ -199,8 +207,8 @@ def get_tracking(tracking: str) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
-def province_for_cap(cap: str) -> str:
-    """Provincia (sigla) ricavata dal CAP; fallback su anagrafica comuni e su 'XX'."""
+def province_for_cap(cap: str, city: str | None = None) -> str:
+    """Provincia (sigla) ricavata dal CAP o dal comune; fallback su anagrafica comuni e su 'XX'."""
     value = (cap or "").strip()
     if len(value) != 5 or not value.isdigit():
         return ""
@@ -213,15 +221,26 @@ def province_for_cap(cap: str) -> str:
         import json
         from pathlib import Path
 
-        global _cap_map
+        global _cap_map, _city_map
+        data_dir = Path(__file__).resolve().parent / "data"
         if _cap_map is None:
-            path = Path(__file__).resolve().parent / "data" / "cap_province.json"
+            path = data_dir / "cap_province.json"
             _cap_map = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         mapped = str(_cap_map.get(value) or "").strip().upper()
         if len(mapped) == 2:
             with _province_lock:
                 _province_cache[value] = mapped
             return mapped
+        # 2) Tabella statica nome comune -> sigla provincia.
+        if city:
+            if _city_map is None:
+                path = data_dir / "city_province.json"
+                _city_map = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+            by_city = str(_city_map.get(_normalize_city(city)) or "").strip().upper()
+            if len(by_city) == 2:
+                with _province_lock:
+                    _province_cache[value] = by_city
+                return by_city
     except Exception:
         logger.warning("MoovExpress: tabella CAP non leggibile", exc_info=True)
     # 2) Anagrafica comuni TravelBox.

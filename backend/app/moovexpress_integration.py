@@ -111,7 +111,7 @@ def build_moovexpress_quotes(req: QuoteRequest, user: User | None, db: Session |
             return []
     elif rate_row is not None and not rate_row.active:
         return []
-    province = mx.province_for_cap(req.dest_cap)
+    province = mx.province_for_cap(req.dest_cap, req.dest_city)
     if not province:
         logger.info("MoovExpress: provincia non disponibile per CAP %s", req.dest_cap)
         return []
