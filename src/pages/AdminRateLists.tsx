@@ -166,12 +166,41 @@ function Editor({
 }) {
   const [rows, setRows] = useState<Row[]>(() => rowsFromLists(lists));
   const [detailFor, setDetailFor] = useState<RateList | null>(null);
+  const [bulkType, setBulkType] = useState<MarkupType>("percent");
+  const [bulkValue, setBulkValue] = useState("");
   const savedByList = lists
     .filter((list) => list.client_markup && list.client_markup.value > 0)
     .map((list) => ({ list, markup: list.client_markup! }));
 
   const update = (id: string, patch: Partial<Row>) =>
     setRows((current) => current.map((row) => (row.list.id === id ? { ...row, ...patch } : row)));
+
+  const applyBulk = () => {
+    if (bulkValue.trim() === "") {
+      toast.error("Inserisci il valore del ricarico");
+      return;
+    }
+    if (parseMarkupValue(bulkValue) === null) {
+      toast.error("Valore del ricarico non valido");
+      return;
+    }
+    const normalized = bulkValue.trim().replace(",", ".");
+    const activeCount = rows.filter((row) => row.list.active).length;
+    if (activeCount === 0) {
+      toast.error("Nessun listino attivo");
+      return;
+    }
+    setRows((current) =>
+      current.map((row) =>
+        !row.list.active
+          ? row
+          : clientId
+            ? { ...row, customType: bulkType, customValue: normalized }
+            : { ...row, standardType: bulkType, standardValue: normalized },
+      ),
+    );
+    toast.success(`Ricarico applicato a ${activeCount} listini attivi: premi Salva modifiche`);
+  };
 
   const toggleActive = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
@@ -255,6 +284,52 @@ function Editor({
           )}
         </div>
       )}
+
+      <section
+        data-testid="rate-lists-bulk-markup"
+        className="mb-4 flex flex-col gap-3 rounded-xl border bg-slate-50/80 p-3 sm:flex-row sm:items-center"
+      >
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {clientId
+              ? `Applica a tutti i listini attivi di ${clientName ?? "questo cliente"}`
+              : "Applica a tutti i listini attivi"}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Imposta la stessa percentuale o lo stesso fisso su tutti i listini abilitati.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <Select value={bulkType} onValueChange={(value: string) => setBulkType(value as MarkupType)}>
+            <SelectTrigger data-testid="bulk-markup-type" className="h-9 w-32 bg-white">
+              <SelectValue>{(value) => TYPE_LABEL[value as MarkupType]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="percent">Percentuale %</SelectItem>
+              <SelectItem value="fixed">Fisso €</SelectItem>
+            </SelectContent>
+          </Select>
+          <Input
+            type="number"
+            min="0"
+            step="0.5"
+            value={bulkValue}
+            onChange={(event) => setBulkValue(event.target.value)}
+            placeholder="Valore"
+            aria-label="Valore ricarico per tutti i listini attivi"
+            data-testid="bulk-markup-value"
+            className="h-9 w-24 bg-white text-right font-mono"
+          />
+          <Button
+            type="button"
+            data-testid="bulk-markup-apply"
+            onClick={applyBulk}
+            className="h-9 bg-navy px-3 text-white hover:bg-navy-light"
+          >
+            Applica a tutti
+          </Button>
+        </div>
+      </section>
 
       <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
         <Table className="min-w-[860px]">
