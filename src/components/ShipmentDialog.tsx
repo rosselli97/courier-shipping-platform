@@ -620,7 +620,7 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
                 )}
               </div>
               <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand">
-                Spedizione gestita da MoovExpress con etichetta generata alla creazione.
+                Spedizione gestita da Poste Italiane V con etichetta generata alla creazione.
               </p>
             </>
           )}

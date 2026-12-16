@@ -48,7 +48,7 @@ export default function CourierSelectionList({ quotes, onSelect, pendingCourier 
                   {q.courier_name}
                   {(q.source === "travelbox" || q.source === "moovexpress") && (
                     <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand">
-                      {q.source === "moovexpress" ? "MoovExpress" : "Corrieri"}
+                      {q.source === "moovexpress" ? "Poste Italiane V" : "Corrieri"}
                     </span>
                   )}
                 </h3>

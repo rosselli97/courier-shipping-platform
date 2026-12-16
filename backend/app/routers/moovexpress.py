@@ -21,10 +21,10 @@ logger = logging.getLogger("muvpack.moovexpress.routes")
 
 def _account_or_error() -> dict:
     if not mx.enabled():
-        raise HTTPException(status_code=503, detail="MoovExpress non configurato")
+        raise HTTPException(status_code=503, detail="Servizio Poste Italiane V non configurato")
     account = mx.get_account(force=True)
     if not account:
-        raise HTTPException(status_code=503, detail="MoovExpress non disponibile")
+        raise HTTPException(status_code=503, detail="Servizio Poste Italiane V non disponibile")
     return account
 
 
@@ -90,11 +90,11 @@ def checkout(
     if user.role not in ("admin", "reseller"):
         raise HTTPException(status_code=403, detail="Accesso non consentito")
     if body.is_pallet:
-        raise HTTPException(status_code=422, detail="MoovExpress non supporta i pallet")
+        raise HTTPException(status_code=422, detail="Poste Italiane V non supporta i pallet")
 
     account = _account_or_error()
     if not account.get("contratto_attivo", True) or not account.get("listino_attivo", True):
-        raise HTTPException(status_code=409, detail="Contratto MoovExpress non attivo")
+        raise HTTPException(status_code=409, detail="Contratto Poste Italiane V non attivo")
     consegna = account.get("consegna") or {}
     requires_point = consegna.get("tipo") == "punto"
     if requires_point and not body.delivery_point:
@@ -179,15 +179,15 @@ def checkout(
     except mx.MoovExpressError as exc:
         status = exc.status_code or 502
         if status == 401:
-            raise HTTPException(status_code=502, detail="API key MoovExpress non valida") from exc
+            raise HTTPException(status_code=502, detail="API key Poste Italiane V non valida") from exc
         if status == 402:
-            raise HTTPException(status_code=402, detail="Credito MoovExpress insufficiente: contatta MUVPACK") from exc
+            raise HTTPException(status_code=402, detail="Credito Poste Italiane V insufficiente: contatta MUVPACK") from exc
         if status == 429:
             raise HTTPException(status_code=429, detail=exc.message) from exc
         if status in (400, 409, 422):
             raise HTTPException(status_code=422, detail=exc.message) from exc
         logger.warning("MoovExpress checkout errore upstream: %s", exc.message)
-        raise HTTPException(status_code=502, detail="Creazione spedizione MoovExpress non riuscita") from exc
+        raise HTTPException(status_code=502, detail="Creazione spedizione Poste Italiane V non riuscita") from exc
 
     try:
         base_price = float(remote.get("prezzo") or remote.get("costo_totale") or base_expected)

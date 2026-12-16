@@ -158,7 +158,7 @@ export default function ShipmentsTable({ title, data, isPending, role, labelBase
                 </Link>
                 {(r.source === "travelbox" || r.source === "moovexpress") && (
                   <span data-testid={`${tid}-travelbox-badge`} className="ml-2 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold uppercase text-brand">
-                    {r.source === "moovexpress" ? "MoovExpress" : "Corrieri"}
+                    {r.source === "moovexpress" ? "Poste Italiane V" : "Corrieri"}
                   </span>
                 )}
               </TableCell>

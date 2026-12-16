@@ -255,7 +255,7 @@ def shipment_label(shipment_id: str, user: User = Depends(require_reseller), db:
             content = moovexpress_label(shipment)
         except Exception:
             logger.exception("MoovExpress: etichetta non disponibile")
-            raise HTTPException(status_code=502, detail="Etichetta MoovExpress non disponibile")
+            raise HTTPException(status_code=502, detail="Etichetta Poste Italiane V non disponibile")
         return Response(
             content=content,
             media_type="application/pdf",
