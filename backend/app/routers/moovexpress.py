@@ -9,7 +9,7 @@ from .. import moovexpress as mx
 from ..database import get_db
 from ..deps import get_active_user
 from ..geo import city_for_cap
-from ..moovexpress_integration import courier_from_contract, packages_for
+from ..moovexpress_integration import courier_from_contract, moovexpress_list_id, packages_for
 from ..models import User
 from ..pricing import _markup_amount, effective_rate_markup
 from ..schemas import MoovExpressCheckoutRequest, MoovExpressCheckoutResponse
@@ -151,10 +151,11 @@ def checkout(
         raise HTTPException(status_code=502, detail=exc.message) from exc
 
     courier = courier_from_contract(contract)
+    list_id = moovexpress_list_id(contract)
     if user.role == "admin":
         rule_type, rule_value = ("percent", 0.0)
     else:
-        rule_type, rule_value = effective_rate_markup(db, user, None, courier)
+        rule_type, rule_value = effective_rate_markup(db, user, list_id, courier)
     expected_markup = _markup_amount(rule_type, rule_value, base_expected)
     expected_selling = round(base_expected + expected_markup, 2)
     if user.role != "admin" and user.wallet_balance < expected_selling:

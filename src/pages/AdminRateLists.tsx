@@ -426,15 +426,19 @@ function Editor({
                     {formatValidity(row.list)}
                   </TableCell>
                   <TableCell>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setDetailFor(row.list)}
-                      className="h-8"
-                    >
-                      {row.list.row_count} fasce
-                    </Button>
+                    {row.list.row_count > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDetailFor(row.list)}
+                        className="h-8"
+                      >
+                        {row.list.row_count} fasce
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Prezzo unico</span>
+                    )}
                   </TableCell>
                   <TableCell data-testid={`rate-list-markup-${row.list.id}`}>
                     <div className="flex items-center gap-2">

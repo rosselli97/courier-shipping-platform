@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import require_admin
+from ..moovexpress_integration import ensure_moovexpress_rate_list
 from ..models import User
 from ..rate_lists import (
     import_rate_lists,
@@ -42,6 +43,10 @@ def get_rate_lists(
         client = db.get(User, client_id)
         if client is None or client.role != "reseller":
             raise HTTPException(status_code=404, detail="Cliente non trovato")
+    try:
+        ensure_moovexpress_rate_list(db)
+    except Exception:
+        pass
     return list_rate_lists(db, client_id)
 
 
@@ -52,6 +57,10 @@ def put_rate_list_markups(
     db: Session = Depends(get_db),
 ):
     try:
+        try:
+            ensure_moovexpress_rate_list(db)
+        except Exception:
+            pass
         result = set_rate_list_markups(
             db,
             body.client_id,
