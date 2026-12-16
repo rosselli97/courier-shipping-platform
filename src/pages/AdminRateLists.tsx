@@ -30,6 +30,7 @@ interface Row {
   list: RateList;
   standardType: MarkupType;
   standardValue: string;
+  custom: boolean;
   customType: MarkupType;
   customValue: string;
 }
@@ -42,6 +43,7 @@ function rowsFromLists(lists: RateList[]): Row[] {
       list,
       standardType: standard?.type ?? "percent",
       standardValue: standard ? String(standard.value) : "",
+      custom: Boolean(client),
       customType: client?.type ?? standard?.type ?? "percent",
       customValue: client ? String(client.value) : "",
     };
@@ -184,22 +186,26 @@ function Editor({
       toast.error("Valore del ricarico non valido");
       return;
     }
-    const normalized = bulkValue.trim().replace(",", ".");
-    const activeCount = rows.filter((row) => row.list.active).length;
-    if (activeCount === 0) {
-      toast.error("Nessun listino attivo");
+    const targets = clientId
+      ? rows.filter((row) => row.custom)
+      : rows.filter((row) => row.list.active);
+    if (targets.length === 0) {
+      toast.error(
+        clientId ? "Seleziona prima i listini da abilitare al cliente" : "Nessun listino attivo",
+      );
       return;
     }
+    const normalized = bulkValue.trim().replace(",", ".");
     setRows((current) =>
-      current.map((row) =>
-        !row.list.active
-          ? row
-          : clientId
-            ? { ...row, customType: bulkType, customValue: normalized }
-            : { ...row, standardType: bulkType, standardValue: normalized },
-      ),
+      current.map((row) => {
+        const included = clientId ? row.custom : row.list.active;
+        if (!included) return row;
+        return clientId
+          ? { ...row, customType: bulkType, customValue: normalized }
+          : { ...row, standardType: bulkType, standardValue: normalized };
+      }),
     );
-    toast.success(`Ricarico applicato a ${activeCount} listini attivi: premi Salva modifiche`);
+    toast.success(`Ricarico applicato a ${targets.length} listini: premi Salva modifiche`);
   };
 
   const toggleActive = useMutation({
@@ -218,11 +224,29 @@ function Editor({
 
   const saveAll = useMutation({
     mutationFn: async () => {
-      const items = rows.map((row) => ({
-        row,
-        type: clientId ? row.customType : row.standardType,
-        value: (clientId ? row.customValue : row.standardValue).trim(),
-      }));
+      if (clientId) {
+        const enabled = rows.filter((row) => row.custom);
+        const missing = enabled.find((row) => row.customValue.trim() === "");
+        if (missing) {
+          throw new Error(`Inserisci un ricarico per il listino "${missing.list.name}"`);
+        }
+        const invalid = enabled.find((row) => parseMarkupValue(row.customValue) === null);
+        if (invalid) {
+          throw new Error(`Valore non valido per il listino "${invalid.list.name}"`);
+        }
+        await apiPut<RateList[]>("/travelbox/rate-lists/markups", {
+          client_id: clientId,
+          rules: rulesPayload(
+            enabled.map((row) => ({
+              list: row.list,
+              type: row.customType,
+              value: row.customValue,
+            })),
+          ),
+        });
+        return;
+      }
+      const items = rows.map((row) => ({ row, value: row.standardValue.trim() }));
       const invalid = items.find(
         (item) => item.value !== "" && parseMarkupValue(item.value) === null,
       );
@@ -230,18 +254,18 @@ function Editor({
         throw new Error(`Valore non valido per il listino "${invalid.row.list.name}"`);
       }
       await apiPut<RateList[]>("/travelbox/rate-lists/markups", {
-        client_id: clientId || null,
+        client_id: null,
         rules: rulesPayload(
           items
             .filter((item) => item.value !== "")
-            .map((item) => ({ list: item.row.list, type: item.type, value: item.value })),
+            .map((item) => ({ list: item.row.list, type: item.row.standardType, value: item.value })),
         ),
       });
     },
     onSuccess: () => {
       toast.success(
         clientId
-          ? `Ricarichi salvati per ${clientName ?? "il cliente"}`
+          ? `Listini e ricarichi salvati per ${clientName ?? "il cliente"}`
           : "Ricarichi standard salvati",
       );
       onSaved();
@@ -265,7 +289,7 @@ function Editor({
           </p>
           {savedByList.length === 0 ? (
             <p className="mt-1.5 text-xs text-muted-foreground">
-              Nessun listino con ricarico dedicato: valgono i ricarichi standard.
+              Nessun listino abilitato per questo cliente.
             </p>
           ) : (
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -292,11 +316,13 @@ function Editor({
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {clientId
-              ? `Applica a tutti i listini attivi di ${clientName ?? "questo cliente"}`
+              ? `Applica a tutti i listini selezionati per ${clientName ?? "questo cliente"}`
               : "Applica a tutti i listini attivi"}
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Imposta la stessa percentuale o lo stesso fisso su tutti i listini abilitati.
+            {clientId
+              ? "Imposta la stessa percentuale o lo stesso fisso sui listini spuntati qui sotto."
+              : "Imposta la stessa percentuale o lo stesso fisso su tutti i listini attivi."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
@@ -328,6 +354,28 @@ function Editor({
           >
             Applica a tutti
           </Button>
+          {clientId && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="rate-lists-select-all"
+                onClick={() => setRows((current) => current.map((row) => ({ ...row, custom: true })))}
+                className="h-9 px-3"
+              >
+                Seleziona tutti
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                data-testid="rate-lists-deselect-all"
+                onClick={() => setRows((current) => current.map((row) => ({ ...row, custom: false })))}
+                className="h-9 px-3"
+              >
+                Deseleziona
+              </Button>
+            </>
+          )}
         </div>
       </section>
 
@@ -335,7 +383,7 @@ function Editor({
         <Table className="min-w-[860px]">
           <TableHeader className="bg-slate-50">
             <TableRow>
-              <TableHead className="w-16">Attivo</TableHead>
+              <TableHead className="w-16">{clientId ? "Abilitato" : "Attivo"}</TableHead>
               <TableHead>Listino</TableHead>
               <TableHead>Validità</TableHead>
               <TableHead>Fasce</TableHead>
@@ -347,14 +395,25 @@ function Editor({
               const type = clientId ? row.customType : row.standardType;
               const value = clientId ? row.customValue : row.standardValue;
               return (
-                <TableRow key={row.list.id} className={cn(!row.list.active && "bg-slate-50/60")}>
+                <TableRow
+                  key={row.list.id}
+                  className={cn(
+                    (clientId ? !row.custom : !row.list.active) && "bg-slate-50/60",
+                  )}
+                >
                   <TableCell>
                     <Checkbox
-                      checked={row.list.active}
-                      onCheckedChange={(checked) =>
-                        toggleActive.mutate({ id: row.list.id, active: checked === true })
+                      checked={clientId ? row.custom : row.list.active}
+                      onCheckedChange={(checked) => {
+                        const on = checked === true;
+                        if (clientId) update(row.list.id, { custom: on });
+                        else toggleActive.mutate({ id: row.list.id, active: on });
+                      }}
+                      aria-label={
+                        clientId
+                          ? `Abilita ${row.list.name} per il cliente`
+                          : `Attiva ${row.list.name}`
                       }
-                      aria-label={`Attiva ${row.list.name}`}
                     />
                   </TableCell>
                   <TableCell>
@@ -381,6 +440,7 @@ function Editor({
                     <div className="flex items-center gap-2">
                       <Select
                         value={type}
+                        disabled={Boolean(clientId) && !row.custom}
                         onValueChange={(next: string) =>
                           update(
                             row.list.id,
@@ -403,7 +463,8 @@ function Editor({
                         min="0"
                         step="0.5"
                         value={value}
-                        placeholder="Nessun ricarico"
+                        disabled={Boolean(clientId) && !row.custom}
+                        placeholder={clientId ? "Abilita il listino" : "Nessun ricarico"}
                         aria-label={`Ricarico ${row.list.name}`}
                         onChange={(event) =>
                           update(
@@ -427,7 +488,7 @@ function Editor({
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
         <p className="text-xs text-muted-foreground sm:mr-auto">
           {clientId
-            ? `Imposta percentuale o fisso accanto a ogni listino per ${clientName ?? "questo cliente"}. Lascia vuoto per non applicare il ricarico.`
+            ? `Spunta i listini da abilitare a ${clientName ?? "questo cliente"} e inserisci accanto a ciascuno la percentuale o il fisso. I listini non spuntati non sono disponibili per il cliente.`
             : "Imposta il ricarico standard accanto a ogni listino. Lascia vuoto per nessun ricarico."}
         </p>
         <Button
@@ -555,8 +616,8 @@ export default function AdminRateLists() {
           </div>
           {clientId && (
             <p className="mt-2 text-xs text-muted-foreground">
-              I listini con un ricarico impostato vengono salvati per {selectedClient?.company_name ?? "il cliente"}.
-              Valgono per i nuovi preventivi e le nuove spedizioni, non per quelle già create.
+              Spunta i listini da abilitare a {selectedClient?.company_name ?? "questo cliente"} e inserisci
+              il ricarico accanto a ciascuno. I listini non spuntati non sono disponibili per il cliente.
             </p>
           )}
         </section>
