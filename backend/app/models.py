@@ -34,6 +34,7 @@ class User(Base):
     status: Mapped[str] = mapped_column(String(16), default="active")
     self_registered: Mapped[bool] = mapped_column(Boolean, default=True)
     must_set_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    rate_lists_customized: Mapped[bool] = mapped_column(Boolean, default=False)
     password_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     password_token_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     password_token_expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

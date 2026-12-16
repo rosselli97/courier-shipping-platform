@@ -203,6 +203,8 @@ def set_rate_list_markups(
         client = db.get(User, client_id)
         if client is None or client.role != "reseller":
             raise ValueError("Cliente non trovato")
+        # Da questo momento i listini del cliente sono quelli scelti dall'admin.
+        client.rate_lists_customized = True
     for rule in rules:
         if db.get(TravelBoxRateList, rule["list_id"]) is None:
             raise ValueError("Listino non trovato: " + str(rule["list_id"]))

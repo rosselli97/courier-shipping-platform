@@ -22,7 +22,7 @@ from .config import (
     TRAVELBOX_SENDER_PROVINCE,
 )
 from .geo import PALLET_ZONES, city_for_cap, pallet_zone
-from .models import User
+from .models import RateListMarkup, User
 from .pricing import billable_weight
 from .schemas import CourierQuote, QuoteParty, QuoteRequest, QuoteResponse
 
@@ -354,12 +354,26 @@ def _build_quotes(result, sender: dict[str, str], req: QuoteRequest, user: User 
     from .pricing import _markup_amount, effective_rate_markup
 
     active = _active_rate_list_ids(db)
+    # Se l'admin ha assegnato listini specifici al cliente, solo quelli sono
+    # utilizzabili (anche se un listino e' disattivato globalmente).
+    allowed_client: set[str] | None = None
+    if db is not None and user is not None and user.role != "admin":
+        assigned = set(
+            db.scalars(
+                select(RateListMarkup.list_id).where(RateListMarkup.client_id == user.id)
+            ).all()
+        )
+        if assigned or getattr(user, "rate_lists_customized", False):
+            allowed_client = assigned
     billable, volumetric = billable_weight(req)
     zone = PALLET_ZONES[pallet_zone(req.origin_cap, req.dest_cap)] if req.is_pallet else None
 
     quotes: list[CourierQuote] = []
     for offer in result.offers:
-        if active is not None and offer.list_id and offer.list_id not in active:
+        if allowed_client is not None:
+            if offer.list_id and offer.list_id not in allowed_client:
+                continue
+        elif active is not None and offer.list_id and offer.list_id not in active:
             continue
         net = _amount(offer.net_price)
         tax = _amount(offer.tax)
