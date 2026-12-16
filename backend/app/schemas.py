@@ -95,7 +95,7 @@ class CourierQuote(BaseModel):
     fuel_surcharge: float
     markup: float
     price: float
-    source: Literal["local", "travelbox"] = "local"
+    source: Literal["local", "travelbox", "moovexpress"] = "local"
     price_includes_vat: bool = False
 
 
@@ -153,7 +153,7 @@ class ResellerShipment(BaseModel):
     created_at: str
     email_status: EmailStatus
     is_pallet: bool
-    source: Literal["local", "travelbox"] = "local"
+    source: Literal["local", "travelbox", "moovexpress"] = "local"
     label_available: bool = True
 
 
@@ -170,7 +170,7 @@ class ShipmentDetailOut(BaseModel):
     courier: CourierId
     courier_name: str
     status: ShipmentStatus
-    source: Literal["local", "travelbox"] = "local"
+    source: Literal["local", "travelbox", "moovexpress"] = "local"
     created_at: str
     email_status: EmailStatus
     is_pallet: bool
@@ -646,3 +646,34 @@ class TravelBoxCheckoutResponse(BaseModel):
     tracking_number: str | None = None
     shipment_id: str | None = None
     label_token: str | None = None
+
+
+class MoovExpressCheckoutRequest(QuoteRequest):
+    sender_name: str = Field(min_length=2)
+    sender_address: str = Field(min_length=4)
+    sender_email: str | None = None
+    sender_phone: str | None = None
+    recipient_name: str = Field(min_length=2)
+    recipient_address: str = Field(min_length=4)
+    recipient_email: str | None = None
+    recipient_phone: str | None = None
+    description: str | None = None
+    delivery_point: dict | None = None
+    dropoff_type: str | None = None
+
+    @field_validator("sender_email", "recipient_email")
+    @classmethod
+    def _check_email(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        if v and not re.match(r"^\S+@\S+\.\S+$", v):
+            raise ValueError("invalid email")
+        return v or None
+
+
+class MoovExpressCheckoutResponse(BaseModel):
+    status: Literal["submitted"] = "submitted"
+    message: str
+    reference: str | None = None
+    tracking_number: str | None = None
+    shipment_id: str | None = None
+    label_url: str | None = None

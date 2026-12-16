@@ -123,6 +123,8 @@ class Shipment(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     tracking_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    provider: Mapped[str] = mapped_column(String(16), default="local")
+    provider_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
     label_token: Mapped[str | None] = mapped_column(String(255), nullable=True)
     pickup_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)

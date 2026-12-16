@@ -39,6 +39,7 @@ export default function Couriers() {
     retry: false,
   });
 
+  const hasRealPrices = !!quote.data?.quotes.some((q) => q.source === "travelbox" || q.source === "moovexpress");
   const onSelect = (q: CourierQuote) => {
     if (!me.data) {
       toast.info("Accedi con il tuo account Business per spedire");
@@ -83,7 +84,7 @@ export default function Couriers() {
               Pallet · {quote.data.pallet_zone}
             </span>
           )}
-          {quote.data?.provider === "travelbox" && (
+          {hasRealPrices && (
             <span data-testid="couriers-travelbox-source" className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand">
               Prezzi reali corrieri · IVA inclusa
             </span>
@@ -118,7 +119,7 @@ export default function Couriers() {
         </div>
         <p className="mt-6 text-center text-xs text-muted-foreground">
           Peso volumetrico calcolato come L×P×A / 5000.{" "}
-          {quote.data?.provider === "travelbox" ? "Prezzi reali corrieri IVA inclusa." : "Prezzi IVA esclusa."}
+          {hasRealPrices ? "Prezzi reali corrieri IVA inclusa." : "Prezzi IVA esclusa."}
         </p>
       </main>
         <ShipmentDialog quote={selected} request={req} role={me.data?.role ?? "reseller"} prefillContactId={params.get("c")} sender={quote.data?.sender} onClose={() => setSelected(null)} />

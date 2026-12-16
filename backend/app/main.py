@@ -17,7 +17,7 @@ from travelbox.api import app as travelbox_app
 from .config import CORS_ORIGIN_REGEX, CORS_ORIGINS, SESSION_COOKIE
 from .database import Base, SessionLocal, engine
 from .models import User
-from .routers import admin, auth, contacts, geo, notifications, payments, quotes, rate_lists, reseller, search, tickets, tracking, travelbox_checkout
+from .routers import admin, auth, contacts, geo, moovexpress, notifications, payments, quotes, rate_lists, reseller, search, tickets, tracking, travelbox_checkout
 from .security import read_session_token
 from .seed import seed
 
@@ -53,6 +53,12 @@ def apply_migrations() -> None:
     if "pickup_code" not in columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE shipments ADD COLUMN pickup_code VARCHAR(64)"))
+    if "provider" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE shipments ADD COLUMN provider VARCHAR(16) DEFAULT 'local'"))
+    if "provider_ref" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE shipments ADD COLUMN provider_ref VARCHAR(64)"))
 
 
 def init_database(attempts: int = 30) -> None:
@@ -98,6 +104,7 @@ app.include_router(search.router, prefix="/api")
 app.include_router(payments.router, prefix="/api")
 app.include_router(tickets.router, prefix="/api")
 app.include_router(travelbox_checkout.router, prefix="/api")
+app.include_router(moovexpress.router, prefix="/api")
 app.include_router(rate_lists.router, prefix="/api")
 
 

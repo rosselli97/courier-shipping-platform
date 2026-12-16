@@ -38,7 +38,16 @@ def user_public(user: User) -> UserPublic:
     )
 
 
+def shipment_source(shipment: Shipment) -> str:
+    if shipment.tracking_code.upper().startswith("TBC-"):
+        return "travelbox"
+    if getattr(shipment, "provider", "local") == "moovexpress":
+        return "moovexpress"
+    return "local"
+
+
 def shipment_out(shipment: Shipment) -> ResellerShipment:
+    source = shipment_source(shipment)
     return ResellerShipment(
         id=shipment.id,
         tracking_code=shipment.tracking_code,
@@ -54,9 +63,9 @@ def shipment_out(shipment: Shipment) -> ResellerShipment:
         created_at=iso(shipment.created_at),
         email_status=shipment.email_status,  # type: ignore[arg-type]
         is_pallet=shipment.is_pallet,
-        source="travelbox" if shipment.tracking_code.upper().startswith("TBC-") else "local",
+        source=source,  # type: ignore[arg-type]
         label_available=(
-            not shipment.tracking_code.upper().startswith("TBC-")
+            source != "travelbox"
             or bool(shipment.label_token)
             or shipment.status != "creata"
         ),
@@ -77,13 +86,14 @@ def visible_events(shipment: Shipment):
 def shipment_detail_out(shipment: Shipment) -> ShipmentDetailOut:
     courier = COURIERS.get(shipment.courier, {})
     owner = shipment.owner
+    source = shipment_source(shipment)
     return ShipmentDetailOut(
         id=shipment.id,
         tracking_code=shipment.tracking_code,
         courier=shipment.courier,  # type: ignore[arg-type]
         courier_name=courier.get("name", shipment.courier.upper()),
         status=shipment.status,  # type: ignore[arg-type]
-        source="travelbox" if shipment.tracking_code.upper().startswith("TBC-") else "local",
+        source=source,  # type: ignore[arg-type]
         created_at=iso(shipment.created_at),
         email_status=shipment.email_status,  # type: ignore[arg-type]
         is_pallet=shipment.is_pallet,
@@ -102,7 +112,7 @@ def shipment_detail_out(shipment: Shipment) -> ShipmentDetailOut:
         recipient_email=shipment.recipient_email,
         pickup_code=shipment.pickup_code,
         label_available=(
-            not shipment.tracking_code.upper().startswith("TBC-")
+            source != "travelbox"
             or bool(shipment.label_token)
             or shipment.status != "creata"
         ),

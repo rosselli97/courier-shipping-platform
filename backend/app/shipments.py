@@ -17,7 +17,7 @@ from .models import Contact, Shipment, TrackingEvent, User, WalletTx
 from .notify import send_admin_new_shipment_email, send_label_ready_email, send_shipment_email
 from .pdfs import labels_pdf
 from .pricing import COURIERS, _markup_amount, billable_weight, effective_rate_markup, quote_for_courier
-from .schemas import ShipmentCreate, TravelBoxCheckoutRequest
+from .schemas import MoovExpressCheckoutRequest, ShipmentCreate, TravelBoxCheckoutRequest
 
 TRAVELBOX_PREFIX = "TBC-"
 
@@ -153,6 +153,171 @@ def create_shipment(db: Session, user: User, body: ShipmentCreate, as_admin: boo
 
 def is_travelbox_shipment(shipment: Shipment) -> bool:
     return shipment.tracking_code.upper().startswith(TRAVELBOX_PREFIX)
+
+
+def is_moovexpress_shipment(shipment: Shipment) -> bool:
+    return getattr(shipment, "provider", "local") == "moovexpress"
+
+
+MOOVEXPRESS_STATUS = {
+    "in_lavorazione": "creata",
+    "in_transito": "in_transito",
+    "in_consegna": "in_consegna",
+    "consegnata": "consegnata",
+    "giacenza": "giacenza",
+    "in_giacenza": "giacenza",
+}
+
+
+def moovexpress_status(value: str | None) -> str:
+    return MOOVEXPRESS_STATUS.get((value or "").strip().lower(), "creata")
+
+
+def moovexpress_label(shipment: Shipment) -> bytes:
+    from . import moovexpress as mx
+
+    ref = shipment.provider_ref or shipment.tracking_code
+    return mx.get_label(ref)
+
+
+def refresh_moovexpress_shipment(db: Session, shipment: Shipment) -> Shipment:
+    """Aggiorna stato ed eventi dal tracking MoovExpress (senza bloccare la risposta)."""
+    if not is_moovexpress_shipment(shipment):
+        return shipment
+    from . import moovexpress as mx
+
+    data = mx.get_tracking(shipment.tracking_code)
+    if not data:
+        return shipment
+    changed = False
+    new_status = moovexpress_status(data.get("status"))
+    current = shipment.status
+    if new_status != current:
+        # Non tornare indietro da consegnata.
+        if current != "consegnata":
+            shipment.status = new_status
+            changed = True
+    existing = {event.description for event in shipment.events}
+    location = str(data.get("location") or shipment.origin_city or shipment.dest_city or "")
+    for event in data.get("events") or []:
+        if not isinstance(event, dict):
+            continue
+        description = str(
+            event.get("description")
+            or event.get("descrizione")
+            or event.get("status")
+            or event.get("stato")
+            or ""
+        ).strip()
+        if not description or description in existing:
+            continue
+        raw_ts = event.get("timestamp") or event.get("date") or event.get("data")
+        timestamp = datetime.now(timezone.utc)
+        if isinstance(raw_ts, str) and raw_ts:
+            try:
+                timestamp = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+                if timestamp.tzinfo is None:
+                    timestamp = timestamp.replace(tzinfo=timezone.utc)
+            except ValueError:
+                pass
+        db.add(
+            TrackingEvent(
+                shipment_id=shipment.id,
+                status=moovexpress_status(event.get("status") or event.get("stato") or data.get("status")),
+                description=description[:255],
+                location=str(event.get("location") or location or "")[:128],
+                timestamp=timestamp,
+            )
+        )
+        existing.add(description)
+        changed = True
+    if changed:
+        db.commit()
+        db.refresh(shipment)
+    return shipment
+
+
+def record_moovexpress_shipment(
+    db: Session,
+    user: User,
+    body: MoovExpressCheckoutRequest,
+    remote: dict,
+    *,
+    selling_price: float,
+    base_price: float,
+) -> Shipment | None:
+    from .moovexpress_integration import courier_from_contract
+
+    tracking = str(
+        remote.get("tracking") or remote.get("tracking_number") or remote.get("numero") or ""
+    ).strip()
+    ref = str(remote.get("id") or remote.get("shipment_id") or remote.get("numero") or "").strip()
+    if not tracking:
+        return None
+    existing = db.scalar(select(Shipment).where(Shipment.tracking_code == tracking))
+    if existing is not None:
+        return existing
+    contract = str(remote.get("contratto") or "")
+    courier_id = courier_from_contract(contract)
+    if courier_id not in COURIERS:
+        courier_id = "poste"
+    billable, _volumetric = billable_weight(body)
+    shipment = Shipment(
+        tracking_code=tracking,
+        provider="moovexpress",
+        provider_ref=ref or tracking,
+        owner_id=user.id,
+        is_admin_shipment=user.role == "admin",
+        courier=courier_id,
+        origin_cap=body.origin_cap,
+        origin_city=body.origin_city or city_for_cap(body.origin_cap),
+        dest_cap=body.dest_cap,
+        dest_city=body.dest_city or city_for_cap(body.dest_cap),
+        recipient_name=body.recipient_name.strip(),
+        recipient_address=body.recipient_address.strip(),
+        recipient_email=body.recipient_email,
+        weight_kg=body.weight_kg,
+        length_cm=body.length_cm,
+        width_cm=body.width_cm,
+        height_cm=body.height_cm,
+        billable_weight_kg=billable,
+        is_pallet=False,
+        base_cost=round(base_price, 2),
+        fuel_surcharge=0.0,
+        price=round(selling_price, 2),
+        status=moovexpress_status(remote.get("stato")),
+        email_status="none",
+    )
+    db.add(shipment)
+    db.flush()
+    db.add(
+        TrackingEvent(
+            shipment_id=shipment.id,
+            status="creata",
+            description="Spedizione creata",
+            location=shipment.origin_city,
+            timestamp=datetime.now(timezone.utc),
+        )
+    )
+    if user.role != "admin":
+        user.wallet_balance = round(user.wallet_balance - selling_price, 2)
+        db.add(
+            WalletTx(
+                user_id=user.id,
+                type="shipment",
+                amount=-selling_price,
+                ref=shipment.tracking_code,
+                note=f"Spedizione {courier_id.upper()}",
+                balance_after=user.wallet_balance,
+            )
+        )
+    _touch_contact(db, user, body)
+    db.commit()
+    db.refresh(shipment)
+    if user.role != "admin":
+        _send_label_email(db, shipment)
+        _notify_admin_new_shipment(shipment)
+    return shipment
 
 
 def refresh_pickup_code(db: Session, shipment: Shipment) -> str | None:
@@ -588,6 +753,9 @@ def _send_label_email(db: Session, shipment: Shipment) -> None:
             content, _media_type, filename = travelbox_label(db, shipment)
             attachment = content
             attachment_name = filename
+        elif is_moovexpress_shipment(shipment):
+            attachment = moovexpress_label(shipment)
+            attachment_name = f"etichetta-{shipment.tracking_code}.pdf"
         else:
             attachment = labels_pdf([shipment])
             attachment_name = f"etichetta-{shipment.tracking_code}.pdf"
@@ -610,9 +778,9 @@ def _send_label_email(db: Session, shipment: Shipment) -> None:
 
 
 def advance_tracking(db: Session, shipment: Shipment) -> Shipment:
-    # Le spedizioni TravelBox hanno il tracking reale sul portale: non va
-    # simulato localmente.
-    if is_travelbox_shipment(shipment):
+    # Le spedizioni TravelBox e MoovExpress hanno il tracking reale sul portale:
+    # non va simulato localmente.
+    if is_travelbox_shipment(shipment) or is_moovexpress_shipment(shipment):
         return shipment
     if shipment.status == "giacenza":
         return shipment

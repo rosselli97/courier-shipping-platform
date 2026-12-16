@@ -47,7 +47,7 @@ export default function ShipmentsTable({ title, data, isPending, role, labelBase
     );
   }, [data, search, status]);
 
-  const selectableRows = rows.filter((r) => r.source !== "travelbox");
+  const selectableRows = rows.filter((r) => r.source !== "travelbox" && r.source !== "moovexpress");
   const allVisibleSelected = selectableRows.length > 0 && selectableRows.every((r) => selected.has(r.id));
   const toggleAll = () =>
     setSelected((prev) => {
@@ -150,14 +150,16 @@ export default function ShipmentsTable({ title, data, isPending, role, labelBase
           {rows.map((r) => (
             <TableRow key={r.id} data-testid={`${tid}-shipment-row-${r.tracking_code}`} data-selected={selected.has(r.id) || undefined} className="transition-colors hover:bg-muted/50 data-[selected]:bg-brand-soft/60">
               <TableCell className="pl-5">
-                <Checkbox data-testid={`${tid}-row-checkbox`} aria-label={`Seleziona ${r.tracking_code}`} checked={selected.has(r.id)} disabled={r.source === "travelbox"} onCheckedChange={() => toggleOne(r.id)} />
+                <Checkbox data-testid={`${tid}-row-checkbox`} aria-label={`Seleziona ${r.tracking_code}`} checked={selected.has(r.id)} disabled={r.source === "travelbox" || r.source === "moovexpress"} onCheckedChange={() => toggleOne(r.id)} />
               </TableCell>
               <TableCell>
                 <Link to={`/traccia/${r.tracking_code}`} data-testid={`${tid}-shipment-track-link`} className="font-mono text-sm font-semibold text-navy hover:text-brand">
                   {r.tracking_code}
                 </Link>
-                {r.source === "travelbox" && (
-                  <span data-testid={`${tid}-travelbox-badge`} className="ml-2 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold uppercase text-brand">Corrieri</span>
+                {(r.source === "travelbox" || r.source === "moovexpress") && (
+                  <span data-testid={`${tid}-travelbox-badge`} className="ml-2 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold uppercase text-brand">
+                    {r.source === "moovexpress" ? "MoovExpress" : "Corrieri"}
+                  </span>
                 )}
               </TableCell>
               <TableCell>

@@ -70,8 +70,11 @@ from ..serializers import client_row, shipment_detail_out, shipment_out, wallet_
 from ..shipments import (
     advance_tracking,
     create_shipment,
+    is_moovexpress_shipment,
     is_travelbox_shipment,
+    moovexpress_label,
     refresh_pickup_code,
+    refresh_moovexpress_shipment,
     remove_travelbox_cart_item,
     sync_travelbox_shipments_background,
     travelbox_label,
@@ -665,7 +668,13 @@ def admin_shipment_detail(
     shipment_id: str, _: User = Depends(require_admin), db: Session = Depends(get_db)
 ):
     shipment = _admin_shipment(db, shipment_id)
-    refresh_pickup_code(db, shipment)
+    if is_moovexpress_shipment(shipment):
+        try:
+            refresh_moovexpress_shipment(db, shipment)
+        except Exception:
+            logger.exception("MoovExpress: aggiornamento tracking non riuscito")
+    else:
+        refresh_pickup_code(db, shipment)
     return shipment_detail_out(shipment)
 
 
@@ -703,6 +712,17 @@ def admin_label(shipment_id: str, _: User = Depends(require_admin), db: Session 
             media_type=media_type,
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
+    if is_moovexpress_shipment(shipment):
+        try:
+            content = moovexpress_label(shipment)
+        except Exception:
+            logger.exception("MoovExpress: etichetta non disponibile")
+            raise HTTPException(status_code=502, detail="Etichetta MoovExpress non disponibile")
+        return Response(
+            content=content,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="etichetta-{shipment.tracking_code}.pdf"'},
+        )
     return Response(
         content=labels_pdf([shipment]),
         media_type="application/pdf",
@@ -716,7 +736,7 @@ def admin_labels(ids: str = Query(...), _: User = Depends(require_admin), db: Se
     shipments = [
         s
         for s in (db.get(Shipment, part) for part in wanted)
-        if s is not None and not is_travelbox_shipment(s)
+        if s is not None and not is_travelbox_shipment(s) and not is_moovexpress_shipment(s)
     ]
     if not shipments:
         raise HTTPException(status_code=404, detail="Nessuna etichetta trovata")

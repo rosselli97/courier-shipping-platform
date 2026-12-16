@@ -46,8 +46,10 @@ export default function CourierSelectionList({ quotes, onSelect, pendingCourier 
               <div className="min-w-0 flex-1">
                 <h3 className="flex items-center gap-2 font-heading text-base font-semibold text-navy">
                   {q.courier_name}
-                  {q.source === "travelbox" && (
-                    <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand">Corrieri</span>
+                  {(q.source === "travelbox" || q.source === "moovexpress") && (
+                    <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand">
+                      {q.source === "moovexpress" ? "MoovExpress" : "Corrieri"}
+                    </span>
                   )}
                 </h3>
                 <p className="text-xs text-muted-foreground">{q.service_name}</p>

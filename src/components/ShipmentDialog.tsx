@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { BookUser, CheckCircle2, Download } from "lucide-react";
 import { eur, errorMessage } from "@/lib/format";
 import { tbCheckout, tbCheckoutLabelHref, type TravelBoxCheckoutResult } from "@/lib/travelbox";
+import { mxAccount, mxCheckout, mxLabelHref, mxPoints, type MoovExpressCheckoutResult } from "@/lib/moovexpress";
 import type { Contact, CourierQuote, QuoteParty, QuoteRequest, ResellerShipment, ShipmentCreate } from "@/lib/types";
 
 function nextPickupDate(): string {
@@ -66,11 +67,22 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
   const [pickupSlot, setPickupSlot] = useState<"9-12" | "12-15" | "15-18" | "18-21">("9-12");
   const [pickupAtSender, setPickupAtSender] = useState(false);
   const [tbResult, setTbResult] = useState<TravelBoxCheckoutResult | null>(null);
+  const [mxResult, setMxResult] = useState<MoovExpressCheckoutResult | null>(null);
+  const [mxDropoff, setMxDropoff] = useState("");
+  const [mxPointCode, setMxPointCode] = useState("");
   const [senderFocus, setSenderFocus] = useState(false);
   const [recipientFocus, setRecipientFocus] = useState(false);
   const open = quote !== null;
+  const isTravelbox = quote?.source === "travelbox";
+  const isMoovExpress = quote?.source === "moovexpress";
+  const isExternal = isTravelbox || isMoovExpress;
   useEffect(() => {
-    if (!open) setTbResult(null);
+    if (!open) {
+      setTbResult(null);
+      setMxResult(null);
+      setMxDropoff("");
+      setMxPointCode("");
+    }
   }, [open]);
   useEffect(() => {
     if (!open || quote?.source !== "travelbox") return;
@@ -80,8 +92,14 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
     setPickupAtSender(false);
   }, [open, quote?.source]);
   useEffect(() => {
+    if (!open || quote?.source !== "moovexpress") return;
+    setDescription("");
+    setMxDropoff("");
+    setMxPointCode("");
+  }, [open, quote?.source]);
+  useEffect(() => {
     if (!open) return;
-    if (quote?.source === "travelbox") {
+    if (isExternal) {
       setSenderName("");
       setSenderAddress("");
       setSenderEmail("");
@@ -95,7 +113,33 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
     setContact("");
     setSenderFocus(false);
     setRecipientFocus(false);
-  }, [open, quote?.source]);
+  }, [open, quote?.source, isExternal]);
+  const mxAccountQuery = useQuery({
+    queryKey: ["moovexpress", "account"],
+    queryFn: mxAccount,
+    enabled: open && isMoovExpress,
+    retry: false,
+    refetchInterval: false,
+    staleTime: 60_000,
+  });
+  const mxConsegna = mxAccountQuery.data?.consegna ?? {};
+  const mxNeedsPoint = isMoovExpress && mxConsegna.tipo === "punto";
+  const mxNeedsDropoff = isMoovExpress && Boolean(mxConsegna.deposito_obbligatorio);
+  const mxPointsQuery = useQuery({
+    queryKey: ["moovexpress", "points", request.dest_cap],
+    queryFn: () => mxPoints(request.dest_cap),
+    enabled: open && mxNeedsPoint,
+    retry: false,
+    refetchInterval: false,
+    staleTime: 300_000,
+  });
+  const mxPointsList = mxPointsQuery.data?.points ?? [];
+  const selectedPoint = mxPointsList.find((p) => p.code === mxPointCode) ?? null;
+  useEffect(() => {
+    if (!mxNeedsDropoff || mxDropoff) return;
+    const first = mxConsegna.tipi_deposito?.[0];
+    if (first) setMxDropoff(first);
+  }, [mxNeedsDropoff, mxDropoff, mxConsegna.tipi_deposito]);
   const contacts = useContacts(open);
   // only recipients at the quoted destination CAP can be used (the price depends on it)
   const allContacts = contacts.isError ? [] : contacts.data ?? [];
@@ -169,18 +213,40 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
     onError: (e) => toast.error(errorMessage(e, "Creazione spedizione non riuscita")),
   });
 
+  const createMoovExpress = useMutation({
+    mutationFn: (body: Parameters<typeof mxCheckout>[0]) => mxCheckout(body),
+    onSuccess: (result) => {
+      setMxResult(result);
+      qc.invalidateQueries({ queryKey: [isAdmin ? "admin" : "reseller"] });
+      qc.invalidateQueries({ queryKey: ["me"] });
+      qc.invalidateQueries({ queryKey: ["contacts"] });
+      toast.success(`Spedizione ${result.tracking_number ?? ""} creata`, {
+        description: "Riceverai l'email con l'etichetta.",
+      });
+    },
+    onError: (e) => toast.error(errorMessage(e, "Creazione spedizione non riuscita")),
+  });
+
+  const resultReference = tbResult?.reference ?? mxResult?.reference ?? null;
+  const resultTracking = tbResult?.tracking_number ?? mxResult?.tracking_number ?? null;
+  const resultLabelHref = tbResult
+    ? tbCheckoutLabelHref(tbResult)
+    : mxResult
+      ? mxLabelHref(mxResult, role)
+      : null;
+
   return (
     <Dialog open={quote !== null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent data-testid="shipment-create-dialog" className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading text-navy">
-            {quote?.source === "travelbox" ? "Dati mittente e destinatario" : "Dati destinatario"}
+            {isExternal ? "Dati mittente e destinatario" : "Dati destinatario"}
           </DialogTitle>
-          {quote?.source !== "travelbox" && (
+          {!isExternal && (
             <DialogDescription>Completa i dati per generare la lettera di vettura.</DialogDescription>
           )}
         </DialogHeader>
-        {tbResult ? (
+        {tbResult || mxResult ? (
           <div className="space-y-4">
             <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
               <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
@@ -189,17 +255,17 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
                 <p>Riceverai un&apos;email con il riepilogo e l&apos;etichetta.</p>
               </div>
             </div>
-            {(tbResult.reference || tbResult.tracking_number) && (
+            {(resultReference || resultTracking) && (
               <div className="rounded-xl bg-muted p-4 text-sm">
-                {tbResult.reference && <p className="font-semibold text-navy">{tbResult.reference}</p>}
-                {tbResult.tracking_number && (
-                  <p className="text-muted-foreground">Tracking: <span className="font-mono">{tbResult.tracking_number}</span></p>
+                {resultReference && <p className="font-semibold text-navy">{resultReference}</p>}
+                {resultTracking && (
+                  <p className="text-muted-foreground">Tracking: <span className="font-mono">{resultTracking}</span></p>
                 )}
               </div>
             )}
             <DialogFooter className="gap-2">
-              {tbCheckoutLabelHref(tbResult) && (
-                <a href={tbCheckoutLabelHref(tbResult)!} download className={cn(buttonVariants(), "h-11 gap-2 bg-navy text-white hover:bg-navy-light")}>
+              {resultLabelHref && (
+                <a href={resultLabelHref} download className={cn(buttonVariants(), "h-11 gap-2 bg-navy text-white hover:bg-navy-light")}>
                   <Download className="size-4" /> Etichetta PDF
                 </a>
               )}
@@ -253,6 +319,41 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
           onSubmit={(e) => {
             e.preventDefault();
             if (!quote) return;
+            if (quote.source === "moovexpress") {
+              if (mxNeedsPoint && !selectedPoint) {
+                toast.error("Seleziona l'ufficio postale di ritiro per il destinatario");
+                return;
+              }
+              if (mxNeedsDropoff && !mxDropoff) {
+                toast.error("Seleziona dove depositare il pacco");
+                return;
+              }
+              createMoovExpress.mutate({
+                origin_cap: request.origin_cap,
+                origin_city: request.origin_city ?? null,
+                dest_cap: request.dest_cap,
+                dest_city: request.dest_city ?? null,
+                weight_kg: request.weight_kg,
+                length_cm: request.length_cm,
+                width_cm: request.width_cm,
+                height_cm: request.height_cm,
+                pieces: request.pieces,
+                is_pallet: request.is_pallet,
+                source: "travelbox",
+                sender_name: senderName.trim(),
+                sender_address: senderAddress.trim(),
+                sender_email: senderEmail.trim() || null,
+                sender_phone: senderPhone.trim() || null,
+                recipient_name: name.trim(),
+                recipient_address: address.trim(),
+                recipient_email: email.trim() || null,
+                recipient_phone: phone.trim() || null,
+                description: description.trim() || null,
+                delivery_point: mxNeedsPoint ? selectedPoint : null,
+                dropoff_type: mxNeedsDropoff ? mxDropoff || null : null,
+              });
+              return;
+            }
             if (quote.source === "travelbox") {
               if (!quote.id) {
                 toast.error("Offerta senza identificativo: ricalcola il preventivo");
@@ -297,7 +398,7 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
             });
           }}
         >
-          {quote?.source === "travelbox" && (
+          {isExternal && (
             <div className="space-y-3 rounded-2xl border bg-muted/30 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Dati mittente</p>
@@ -440,6 +541,89 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
               </div>
             </>
           )}
+          {isMoovExpress && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="rcp-mx-phone">Telefono destinatario *</Label>
+                <Input id="rcp-mx-phone" type="tel" required minLength={8} maxLength={13} data-testid="shipment-recipient-phone-input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="333 1234567" />
+              </div>
+              <div className="space-y-3 rounded-2xl border bg-muted/30 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Dettagli spedizione</p>
+                <div className="space-y-1.5">
+                  <Label htmlFor="mx-description">Descrizione beni</Label>
+                  <Textarea id="mx-description" rows={2} maxLength={100} data-testid="shipment-description-input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Documenti, abbigliamento, ricambi…" />
+                </div>
+                {mxNeedsDropoff && (
+                  <div className="space-y-1.5">
+                    <Label>Dove depositi il pacco *</Label>
+                    <Select value={mxDropoff} onValueChange={setMxDropoff}>
+                      <SelectTrigger data-testid="mx-dropoff-select" className="h-10 w-full bg-white">
+                        <SelectValue>
+                          {(value) =>
+                            value === "ufficio_postale"
+                              ? "Ufficio Postale"
+                              : value === "punto_poste"
+                                ? "Punto Poste"
+                                : "Scegli il punto di deposito"
+                          }
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(mxConsegna.tipi_deposito ?? []).map((tipo) => (
+                          <SelectItem key={tipo} value={tipo}>
+                            {tipo === "ufficio_postale" ? "Ufficio Postale" : tipo === "punto_poste" ? "Punto Poste" : tipo}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {mxNeedsPoint && (
+                  <div className="space-y-1.5">
+                    <Label>Ufficio Postale di ritiro per il destinatario *</Label>
+                    {mxPointsQuery.isPending && (
+                      <p className="text-xs text-muted-foreground">Caricamento punti di ritiro…</p>
+                    )}
+                    {mxPointsQuery.isError && (
+                      <p className="text-xs text-destructive">Impossibile caricare i punti di ritiro per questo CAP.</p>
+                    )}
+                    {!mxPointsQuery.isPending && !mxPointsQuery.isError && mxPointsList.length === 0 && (
+                      <p className="text-xs text-muted-foreground">Nessun punto di ritiro disponibile per questo CAP.</p>
+                    )}
+                    {mxPointsList.length > 0 && (
+                      <>
+                        <Select value={mxPointCode} onValueChange={setMxPointCode}>
+                          <SelectTrigger data-testid="mx-point-select" className="h-auto min-h-10 w-full bg-white py-2">
+                            <SelectValue>
+                              {(value) => {
+                                const point = mxPointsList.find((p) => p.code === value);
+                                if (!point) return "Scegli l'ufficio postale";
+                                return `${point.name ?? point.code} · ${point.address ?? ""}${point.city ? `, ${point.city}` : ""}`;
+                              }}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {mxPointsList.map((point) => (
+                              <SelectItem key={point.code} value={point.code}>
+                                {(point.name ?? point.code)}
+                                {point.address ? ` · ${point.address}` : ""}
+                                {point.city ? `, ${point.city}` : ""}
+                                {typeof point.distanceKm === "number" ? ` (${point.distanceKm.toFixed(1)} km)` : ""}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">Il destinatario ritira il pacco in questo ufficio postale.</p>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+              <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand">
+                Spedizione gestita da MoovExpress con etichetta generata alla creazione.
+              </p>
+            </>
+          )}
           {insufficient && (
             <p data-testid="shipment-insufficient-balance" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               Saldo insufficiente: richiedi una ricarica all&apos;amministrazione dalla dashboard.
@@ -449,12 +633,12 @@ export default function ShipmentDialog({ quote, request, onClose, role = "resell
             <Button
               type="submit"
               data-testid="shipment-create-submit-button"
-              disabled={create.isPending || createTravelBox.isPending || insufficient}
+              disabled={create.isPending || createTravelBox.isPending || createMoovExpress.isPending || insufficient}
               className="h-11 w-full bg-brand font-semibold text-white hover:bg-brand-hover"
             >
-              {create.isPending || createTravelBox.isPending
+              {create.isPending || createTravelBox.isPending || createMoovExpress.isPending
                 ? "Creazione…"
-                : quote?.source === "travelbox"
+                : quote?.source === "travelbox" || quote?.source === "moovexpress"
                   ? `Crea spedizione · ${quote ? eur(quote.price) : ""}`
                   : isAdmin
                     ? `Crea spedizione · costo ${quote ? eur(quote.price) : ""}`

@@ -41,6 +41,12 @@ CORS_ORIGIN_REGEX = os.getenv(
 
 TOPUP_PACKAGES = (50, 100, 250, 500)
 
+# MoovExpress (API v1): una API key per contratto/corriere.
+MOOVEXPRESS_API_KEY = os.getenv("MOOVEXPRESS_API_KEY", "").strip()
+MOOVEXPRESS_BASE_URL = os.getenv("MOOVEXPRESS_BASE_URL", "https://moovexpress.com/api/v1").rstrip("/")
+MOOVEXPRESS_TIMEOUT = float(os.getenv("MOOVEXPRESS_TIMEOUT", "20"))
+MOOVEXPRESS_ENABLED = os.getenv("MOOVEXPRESS_ENABLED", "1") == "1" and bool(MOOVEXPRESS_API_KEY)
+
 # Se disattivato (default), i rivenditori non possono ricaricare da soli: devono
 # inviare una richiesta all'amministrazione.
 SELF_TOPUP_ENABLED = os.getenv("SELF_TOPUP_ENABLED", "0") == "1"

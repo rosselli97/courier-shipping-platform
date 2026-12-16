@@ -44,7 +44,7 @@ export interface CourierQuote {
   fuel_surcharge: number;
   markup: number;
   price: number;
-  source?: "local" | "travelbox";
+  source?: "local" | "travelbox" | "moovexpress";
   price_includes_vat?: boolean;
 }
 
@@ -105,7 +105,7 @@ export interface ResellerShipment {
   created_at: string;
   email_status: EmailStatus;
   is_pallet: boolean;
-  source?: "local" | "travelbox";
+  source?: "local" | "travelbox" | "moovexpress";
   label_available?: boolean;
 }
 
@@ -117,7 +117,7 @@ export interface ShipmentDetail {
   courier: CourierId;
   courier_name: string;
   status: ShipmentStatus;
-  source: "local" | "travelbox";
+  source: "local" | "travelbox" | "moovexpress";
   created_at: string;
   email_status: EmailStatus;
   is_pallet: boolean;

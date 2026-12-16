@@ -26,8 +26,11 @@ from ..serializers import shipment_detail_out, shipment_out, wallet_tx_out
 from ..shipments import (
     advance_tracking,
     create_shipment,
+    is_moovexpress_shipment,
     is_travelbox_shipment,
+    moovexpress_label,
     refresh_pickup_code,
+    refresh_moovexpress_shipment,
     remove_travelbox_cart_item,
     sync_travelbox_shipments_background,
     travelbox_label,
@@ -227,7 +230,13 @@ def shipment_detail(
     shipment_id: str, user: User = Depends(require_reseller), db: Session = Depends(get_db)
 ):
     shipment = _own_shipment(db, shipment_id, user)
-    refresh_pickup_code(db, shipment)
+    if is_moovexpress_shipment(shipment):
+        try:
+            refresh_moovexpress_shipment(db, shipment)
+        except Exception:
+            logger.exception("MoovExpress: aggiornamento tracking non riuscito")
+    else:
+        refresh_pickup_code(db, shipment)
     return shipment_detail_out(shipment)
 
 
@@ -240,6 +249,17 @@ def shipment_label(shipment_id: str, user: User = Depends(require_reseller), db:
             content=content,
             media_type=media_type,
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    if is_moovexpress_shipment(shipment):
+        try:
+            content = moovexpress_label(shipment)
+        except Exception:
+            logger.exception("MoovExpress: etichetta non disponibile")
+            raise HTTPException(status_code=502, detail="Etichetta MoovExpress non disponibile")
+        return Response(
+            content=content,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="etichetta-{shipment.tracking_code}.pdf"'},
         )
     return Response(
         content=labels_pdf([shipment]),
@@ -258,6 +278,7 @@ def bulk_labels(ids: str = Query(...), user: User = Depends(require_reseller), d
         and s.owner_id == user.id
         and not s.is_admin_shipment
         and not is_travelbox_shipment(s)
+        and not is_moovexpress_shipment(s)
     ]
     if not shipments:
         raise HTTPException(status_code=404, detail="Nessuna etichetta trovata")
