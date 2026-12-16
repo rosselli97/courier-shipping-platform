@@ -25,6 +25,8 @@ export interface MoovExpressPoint {
   city?: string | null;
   province?: string | null;
   distanceKm?: number | null;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface MoovExpressCheckoutPayload {

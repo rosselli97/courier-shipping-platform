@@ -62,7 +62,10 @@ def delivery_points(
     for point in data.get("points") or []:
         if not isinstance(point, dict):
             continue
-        points.append(
+        # Rimandiamo al portale il punto completo (come ricevuto), aggiungendo
+        # solo i campi attesi dal frontend.
+        full = dict(point)
+        full.update(
             {
                 "code": point.get("code"),
                 "type": point.get("type"),
@@ -74,6 +77,7 @@ def delivery_points(
                 "distanceKm": point.get("distanceKm"),
             }
         )
+        points.append(full)
     return {"tipo_punto": data.get("tipo_punto"), "points": points}
 
 
