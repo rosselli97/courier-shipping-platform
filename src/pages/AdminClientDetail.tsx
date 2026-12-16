@@ -157,54 +157,47 @@ export default function AdminClientDetail() {
               </div>
               <div className="rounded-2xl border bg-card p-4 shadow-sm">
                 <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  <Building2 className="size-3.5 text-brand" /> Ricarichi
+                  <Building2 className="size-3.5 text-brand" /> Ricarichi attivi
                 </p>
-                <p className="mt-1 font-heading text-2xl font-bold text-navy">{data.custom_markups}</p>
+                <p className="mt-1 font-heading text-2xl font-bold text-navy">{data.rate_list_markups.length + data.courier_markups.length}</p>
               </div>
             </section>
           </div>
 
           <section data-testid="admin-client-saved-markups" className="mb-6 rounded-2xl border bg-card p-6 shadow-sm">
-            <h3 className="font-heading text-lg font-semibold text-navy">Ricarichi salvati per questo cliente</h3>
+            <h3 className="font-heading text-lg font-semibold text-navy">Listini attivati per questo cliente</h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              Valori personalizzati usati nei preventivi; se una voce non compare, si applica il ricarico standard.
+              Listini assegnati al cliente con il relativo ricarico (percentuale o prezzo fisso).
             </p>
-            {data.courier_markups.length === 0 && data.rate_list_markups.length === 0 ? (
+            {data.rate_list_markups.length === 0 ? (
               <p data-testid="admin-client-no-markups" className="mt-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-                Nessun ricarico personalizzato: il cliente usa i valori standard.
+                Nessun listino attivato con ricarico dedicato: il cliente usa i listini standard.
               </p>
             ) : (
-              <div className="mt-4 grid gap-5 sm:grid-cols-2">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Per corriere</p>
-                  {data.courier_markups.length === 0 ? (
-                    <p className="mt-2 text-sm text-muted-foreground">Nessuna personalizzazione per corriere.</p>
-                  ) : (
-                    <ul className="mt-2 space-y-1.5">
-                      {data.courier_markups.map((m) => (
-                        <li key={m.courier} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
-                          <span className="font-medium text-navy">{COURIER_NAME[m.courier]}</span>
-                          <span className="font-mono font-semibold text-brand">{ruleText(m)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Per listino</p>
-                  {data.rate_list_markups.length === 0 ? (
-                    <p className="mt-2 text-sm text-muted-foreground">Nessuna personalizzazione per listino.</p>
-                  ) : (
-                    <ul className="mt-2 space-y-1.5">
-                      {data.rate_list_markups.map((m) => (
-                        <li key={m.list_id} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
-                          <span className="min-w-0 truncate font-medium text-navy">{m.list_name}</span>
-                          <span className="shrink-0 font-mono font-semibold text-brand">{ruleText(m)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                {data.rate_list_markups.map((m) => (
+                  <li
+                    key={m.list_id}
+                    data-testid={`admin-client-rate-markup-${m.list_id}`}
+                    className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
+                  >
+                    <span className="min-w-0 truncate font-medium text-navy">{m.list_name}</span>
+                    <span className="shrink-0 font-mono font-semibold text-brand">{ruleText(m)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {data.courier_markups.length > 0 && (
+              <div className="mt-5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Ricarichi per corriere</p>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {data.courier_markups.map((m) => (
+                    <li key={m.courier} className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs">
+                      <span className="font-medium text-navy">{COURIER_NAME[m.courier]}</span>
+                      <span className="font-mono font-semibold text-brand">{ruleText(m)}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </section>
