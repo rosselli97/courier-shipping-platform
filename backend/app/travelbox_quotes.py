@@ -389,7 +389,7 @@ def _build_quotes(result, sender: dict[str, str], req: QuoteRequest, user: User 
                 courier=courier,  # type: ignore[arg-type]
                 courier_name=FRIENDLY.get(courier, offer.carrier or "Corriere"),
                 service_name=offer.carrier or offer.service or "Corriere",
-                delivery_time=offer.delivery_days or "Tempi indicati dal portale",
+                delivery_time=offer.delivery_days or "",
                 features=[],
                 base_cost=round(net, 2),
                 fuel_surcharge=round(tax, 2),

@@ -697,6 +697,30 @@ def _row_cell(cells: list[Tag], index: int | None) -> Optional[str]:
     return clean(cells[index].get_text(" "))
 
 
+_DELIVERY_RE = re.compile(
+    r"TEMPI\s+DI\s+(?:CONSEGNA|TRANSITO)(?:\s+RIDOTTI)?\s*(?::|\bIN\b)\s*([^\n]+)",
+    re.I,
+)
+
+
+def parse_delivery_days(notes: str | None) -> Optional[str]:
+    """Estrae i tempi di consegna dalle note dell'offerta del portale."""
+    if not notes:
+        return None
+    for raw_line in notes.splitlines():
+        line = clean(raw_line.lstrip("-• ").strip())
+        match = _DELIVERY_RE.search(line)
+        if not match:
+            continue
+        value = clean(match.group(1)).rstrip(". ").strip()
+        if not re.search(r"\d", value):
+            continue
+        if value.isupper():
+            value = value.capitalize()
+        return value[:80]
+    return None
+
+
 def parse_offers(html: str) -> tuple[list[Offer], Optional[str]]:
     """Parser della tabella restituita da `/mostraofferte`.
 
@@ -801,6 +825,7 @@ def parse_offers(html: str) -> tuple[list[Offer], Optional[str]]:
                 tax=tax,
                 currency=currency,
                 weight_kg=weight,
+                delivery_days=parse_delivery_days(notes),
                 list_id=str(offer_data.get("idlistino") or token_data.get("idlistino") or "") or None,
                 detail_id=str(offer_data.get("iddettaglio") or token_data.get("iddettaglio") or "") or None,
                 book_url=href,

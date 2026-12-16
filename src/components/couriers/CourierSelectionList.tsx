@@ -51,10 +51,12 @@ export default function CourierSelectionList({ quotes, onSelect, pendingCourier 
                   )}
                 </h3>
                 <p className="text-xs text-muted-foreground">{q.service_name}</p>
-                <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-navy">
-                  {q.courier === "dhl" ? <Zap className="size-4 text-brand" /> : <Clock className="size-4 text-brand" />}
-                  {q.delivery_time}
-                </p>
+                {q.delivery_time && (
+                  <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-navy">
+                    {q.courier === "dhl" ? <Zap className="size-4 text-brand" /> : <Clock className="size-4 text-brand" />}
+                    {q.delivery_time}
+                  </p>
+                )}
               </div>
               <div className="text-right">
                 <p data-testid={`courier-price-${q.courier}-${i}`} className="font-heading text-2xl font-bold text-navy">
