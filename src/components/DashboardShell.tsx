@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bell, BookUser, ChevronDown, ChevronLeft, ChevronRight, Headset, KeyRound, LifeBuoy, LogOut, Package, Calculator, LayoutDashboard, Receipt, Search, ShieldCheck, Tags, Users } from "lucide-react";
+import { Bell, BookUser, ChevronDown, ChevronLeft, ChevronRight, Headset, KeyRound, LifeBuoy, LogOut, Menu, Package, Calculator, LayoutDashboard, Receipt, Search, ShieldCheck, Tags, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BrandLogo, Chevrons } from "@/components/brand";
@@ -224,10 +224,36 @@ export default function DashboardShell({ title, subtitle, actions, children, rol
       <header className="sticky top-0 z-20 flex items-center justify-between border-b bg-white/80 px-4 py-3 backdrop-blur lg:hidden">
         <BrandLogo className="h-5" />
         <div className="flex items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              data-testid="mobile-nav-menu-trigger"
+              aria-label="Apri menu sezioni"
+              className="inline-flex size-9 items-center justify-center rounded-lg border bg-white text-navy"
+            >
+              <Menu className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={6} className="w-64 p-1.5">
+              {nav.map((n) => (
+                <DropdownMenuItem
+                  key={n.to}
+                  data-testid={`mobile-${n.testId}`}
+                  onClick={() => navigate(n.to)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2.5",
+                    loc.pathname === n.to && "bg-brand-soft",
+                  )}
+                >
+                  <n.icon className={cn("size-4", loc.pathname === n.to ? "text-brand" : "text-slate-500")} />
+                  <span className="text-sm font-semibold text-navy">{n.label}</span>
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuItem onClick={() => setPwOpen(true)} className="flex items-center gap-3 rounded-lg px-3 py-2.5">
+                <KeyRound className="size-4 text-slate-500" />
+                <span className="text-sm font-semibold text-navy">Cambia password</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <NotificationBell className="size-9" />
-          <button onClick={() => setPwOpen(true)} className="text-sm font-medium text-navy">
-            Password
-          </button>
           <button data-testid="logout-button-mobile" onClick={() => void endSession()} className="text-sm font-medium text-navy">
             Esci
           </button>
