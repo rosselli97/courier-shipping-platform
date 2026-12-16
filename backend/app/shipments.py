@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from travelbox.models import CreateShipmentResult, Shipment as TravelBoxShipment
 
+from .config import SUPPORT_EMAIL
 from .geo import city_for_cap
 from .models import Contact, Shipment, TrackingEvent, User, WalletTx
-from .notify import send_label_ready_email, send_shipment_email
+from .notify import send_admin_new_shipment_email, send_label_ready_email, send_shipment_email
 from .pdfs import labels_pdf
 from .pricing import COURIERS, _markup_amount, billable_weight, effective_rate_markup, quote_for_courier
 from .schemas import ShipmentCreate, TravelBoxCheckoutRequest
@@ -146,6 +147,7 @@ def create_shipment(db: Session, user: User, body: ShipmentCreate, as_admin: boo
     db.refresh(shipment)
     if not as_admin:
         _send_label_email(db, shipment)
+        _notify_admin_new_shipment(shipment)
     return shipment
 
 
@@ -544,7 +546,34 @@ def record_travelbox_shipment(
     db.refresh(shipment)
     if shipment.label_token:
         _send_label_email(db, shipment)
+    if user.role != "admin":
+        _notify_admin_new_shipment(shipment)
     return shipment
+
+
+def _notify_admin_new_shipment(shipment: Shipment) -> None:
+    """Avvisa l'amministrazione che un cliente ha creato una spedizione."""
+    if not SUPPORT_EMAIL:
+        return
+    owner = shipment.owner
+    if owner is None or owner.role == "admin":
+        return
+    courier = COURIERS.get(shipment.courier, {}).get("name", shipment.courier.upper())
+    try:
+        send_admin_new_shipment_email(
+            SUPPORT_EMAIL,
+            owner.company_name,
+            owner.email,
+            shipment.tracking_code,
+            courier,
+            shipment.origin_city,
+            shipment.dest_city,
+            shipment.recipient_name,
+            shipment.price,
+            is_travelbox_shipment(shipment),
+        )
+    except Exception:
+        logger.exception("Invio email admin nuova spedizione non riuscito")
 
 
 def _send_label_email(db: Session, shipment: Shipment) -> None:

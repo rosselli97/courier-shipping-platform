@@ -18,8 +18,9 @@ SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", "noreply@muvpack.it")
 
-# Copia di cortesia di tutte le email (vuoto per disattivare)
-MAIL_BCC = os.getenv("MAIL_BCC", "info@muvpack.it").strip()
+# Copia nascosta (BCC) di tutte le email in uscita; vuoto = nessuna copia.
+# L'amministrazione riceve solo le notifiche dedicate (es. nuove spedizioni).
+MAIL_BCC = os.getenv("MAIL_BCC", "").strip()
 # Casella dell'ufficio/supporto che riceve i nuovi ticket e le risposte dei clienti
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "info@muvpack.it").strip()
 

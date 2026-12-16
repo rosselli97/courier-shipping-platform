@@ -397,6 +397,56 @@ def send_wallet_email(
     return _send(to_email, f"{title} — MUVPACK", text_body, html_body)
 
 
+def send_admin_new_shipment_email(
+    to_email: str,
+    owner_name: str,
+    owner_email: str,
+    tracking_code: str,
+    courier: str,
+    origin: str,
+    dest: str,
+    recipient_name: str,
+    price: float,
+    portal: bool,
+) -> str:
+    action = (
+        "Conferma la spedizione sul portale corrieri per far arrivare l'etichetta."
+        if portal
+        else "La spedizione è stata registrata con etichetta già generata."
+    )
+    rows = [
+        ("Cliente", escape(owner_name)),
+        ("Email cliente", escape(owner_email)),
+        ("Corriere", escape(courier)),
+        ("Tratta", f"{escape(origin)} → {escape(dest)}"),
+        ("Destinatario", escape(recipient_name)),
+        ("Prezzo", f"{price:.2f} €"),
+    ]
+    html_body = _layout(
+        title="Nuova spedizione da un cliente",
+        intro=(
+            f"{escape(owner_name)} ha creato la spedizione {escape(tracking_code)}. {action}"
+        ),
+        rows=rows,
+        highlight_label="Codice di tracciamento",
+        highlight_value=escape(tracking_code),
+        cta_label="Apri le spedizioni",
+        cta_url=f"{PUBLIC_BASE_URL}/admin/spedizioni",
+    )
+    text_body = (
+        f"{owner_name} ({owner_email}) ha creato la spedizione {tracking_code}.\n"
+        f"Corriere: {courier}\nTratta: {origin} -> {dest}\n"
+        f"Destinatario: {recipient_name}\nPrezzo: {price:.2f} EUR\n\n"
+        f"{action}\n{PUBLIC_BASE_URL}/admin/spedizioni\n\nMUVPACK\n"
+    )
+    return _send(
+        to_email,
+        f"Nuova spedizione {tracking_code} - {owner_name}",
+        text_body,
+        html_body,
+    )
+
+
 def send_label_ready_email(
     to_email: str,
     name: str,
